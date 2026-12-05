@@ -29,7 +29,7 @@ across sources.
 
 This narrow contract applies only to images embedded in rich content. Regular media fields
 use their service media-field contract and may preserve additional metadata; for example,
-Strapi media fields normalized by `normalizeStrapiMedia()` are unaffected.
+Strapi media fields are unaffected.
 
 Service-specific block nodes are preserved as component blocks
 when possible instead of being silently dropped; for example, unsupported Contentful rich
@@ -61,7 +61,7 @@ import { Blocks, FileUrlContext } from "@contfu/react";
 
 function Article({ post }) {
   return (
-    <FileUrlContext.Service value={{ baseUrl: "/files" }}>
+    <FileUrlContext.Provider value={{ baseUrl: "/files" }}>
       <Blocks
         blocks={post.content}
         components={{
@@ -69,7 +69,7 @@ function Article({ post }) {
           Callout: ({ block, children }) => <Callout kind={block[2].kind}>{children}</Callout>,
         }}
       />
-    </FileUrlContext.Service>
+    </FileUrlContext.Provider>
   );
 }
 ```
@@ -91,7 +91,7 @@ import { Blocks, CONTFU_FILE_URL } from "@contfu/angular";
 
 @Component({
   imports: [Blocks],
-  services: [{ provide: CONTFU_FILE_URL, useValue: { baseUrl: "/files" } }],
+  providers: [{ provide: CONTFU_FILE_URL, useValue: { baseUrl: "/files" } }],
   template: `<contfu-blocks [blocks]="post.content" />`,
 })
 export class ArticleComponent {}
@@ -137,11 +137,12 @@ Custom anchor renderers (`inlines.a`) are an intentional escape hatch: they rece
 original anchor before the default policy is applied and own URL validation and escaping for
 their output.
 
-### Server-side rendering through the HTTP client
+### Automatic rendering in the HTTP client
 
-The HTTP client can render content for you, so the wire payload arrives already
-stringified. Pass `contentAs` (and optional `htmlOptions` / `markdownOptions`) on the
-query:
+`@contfu/server` returns JSON `Block[]` payloads, and `@contfu/client` can convert them
+automatically on the client side. Pass `contentAs` (`"object"` \| `"html"` \| `"markdown"`,
+with optional `htmlOptions` / `markdownOptions`) on the query — `@contfu/client` requests
+`include: ["content"]` automatically and formats the blocks before returning:
 
 ```ts
 const posts = await query("blogPost", {
@@ -153,8 +154,8 @@ const posts = await query("blogPost", {
 
 ## Files and media URLs
 
-Items reference **Files**; image/video/audio blocks reference **Media Files**. The Local
-Runtime downloads and stores these inside your boundary — Contfu is never in the
+Items reference **Files**; image/video/audio blocks reference **Media Files**. The Contfu
+runtime downloads and stores these inside your boundary — Contfu is never in the
 file path. See [Deployment → File & media storage](./deployment.md#file--media-storage).
 
 Adapters and string renderers turn a stored file reference (`<id>.<ext>`) into a URL via

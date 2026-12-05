@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
-import { eq, sql } from "drizzle-orm";
+import { DrizzleQueryError, eq, sql } from "drizzle-orm";
 import { FileStatus } from "../../domain/file-status";
 import { db } from "../../infra/db/db";
 import {
@@ -154,7 +154,13 @@ describe("removeCollectionByName", () => {
     );
 
     try {
-      expect(() => removeCollectionByName("remove-me")).toThrow("remove failed");
+      try {
+        removeCollectionByName("remove-me");
+        throw new Error("Expected collection deletion to fail");
+      } catch (error) {
+        expect(error).toBeInstanceOf(DrizzleQueryError);
+        expect((error as DrizzleQueryError).cause).toMatchObject({ message: "remove failed" });
+      }
     } finally {
       db.run(sql.raw("DROP TRIGGER fail_remove_collection"));
     }

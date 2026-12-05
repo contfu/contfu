@@ -20,6 +20,10 @@
   });
 </script>
 
+<svelte:head>
+  <title>Items - Contfu Local Store</title>
+</svelte:head>
+
 <div class="page-shell p-6">
   <div class="mb-6 flex items-center justify-between">
     <h1 class="text-xl font-semibold tracking-tight">Items</h1>

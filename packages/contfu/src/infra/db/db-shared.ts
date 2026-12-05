@@ -1,5 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
+import { migrateSync } from "drizzle-orm/sqlite-core/async/session";
 
 export const dbUrl: string =
   process.env.DATABASE_URL ?? (process.env.NODE_ENV === "test" ? ":memory:" : "data/contfu.sqlite");
@@ -11,10 +12,7 @@ export type GeneratedMigration = {
 };
 
 export type DrizzleMigrationExecutor = {
-  dialect: {
-    migrate(migrations: ReturnType<typeof buildDrizzleMigrations>, session: unknown): void;
-  };
-  session: unknown;
+  session: Parameters<typeof migrateSync>[1];
 };
 
 export function buildDrizzleMigrations(migrations: GeneratedMigration[]) {
@@ -31,7 +29,8 @@ export function runEmbeddedMigrations(
   db: DrizzleMigrationExecutor,
   migrations: GeneratedMigration[],
 ): void {
-  db.dialect.migrate(buildDrizzleMigrations(migrations), db.session);
+  const result = migrateSync(buildDrizzleMigrations(migrations), db.session);
+  if (result) throw new Error(`Embedded migration failed: ${JSON.stringify(result)}`);
 }
 
 export async function ensureDbDir(url: string) {

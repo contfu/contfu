@@ -27,8 +27,39 @@ Credentials are stored in `~/.config/contfu/config.json`. Override with the
 `CONTFU_API_KEY` environment variable (handy in CI). Contfu commands target
 `https://contfu.com` implicitly.
 
+### Choosing what the CLI may do
+
+`contfu login` opens a consent page in the app. Before the CLI receives a key, you choose:
+
+- **Permissions** — a preset (`read-only`, `content management`, `full access`) or a custom
+  read/write level per resource (collections, flows, components, integrations, incidents,
+  deliveries, status, workspaces, organizations). The login starts from `content management`,
+  which can change collections, flows and components but only read integrations, workspaces and
+  organizations.
+- **Workspaces** — all of your workspaces, or only the ones you select. A key restricted to
+  workspaces cannot manage workspaces or organizations (members, invitations, creating
+  workspaces); it sees only its workspaces in `contfu workspaces list`, and it uses the only
+  allowed workspace, or your default workspace when allowed, when no `--workspace` is given.
+
+The key is limited to exactly this access. A request outside it fails with `403 API key does not
+allow <read|write> access to <resource>`, or `404` for a workspace outside the restriction. Keys
+created on the **API keys** page use the same permission picker, which is the way to create
+least-privilege keys for `CONTFU_API_KEY` in CI. Keys created before permissions existed keep
+full access to everything.
+
 > `CONTFU_API_KEY` authenticates the CLI as a user. It is **not** the same as `CONTFU_KEY`,
 > which is the app integration key the [Contfu runtime](./deployment.md) uses to sync.
+
+## Global flags & workspace scoping
+
+Commands that operate on workspace resources (`status`, `integrations`, `components`,
+`collections`, `flows`, `incidents`) accept:
+
+| Flag / env var                 | Description                                                                  |
+| ------------------------------ | ---------------------------------------------------------------------------- |
+| `-w, --workspace <id-or-name>` | Target a specific workspace for this command (overrides `CONTFU_WORKSPACE`). |
+| `CONTFU_WORKSPACE`             | Environment variable selecting the default workspace when `-w` is omitted.   |
+| `--dry-run`                    | Preview mutating commands without calling write endpoints.                   |
 
 ## Status
 
@@ -132,6 +163,7 @@ contfu setup --non-interactive \
 | `--app-name <name>` | Name for the new app integration.               |
 | `--env-file <path>` | Append `CONTFU_KEY=…` to this file.             |
 | `--non-interactive` | Skip prompts; fail if required info is missing. |
+| `--dry-run`         | Preview setup actions without mutating state.   |
 
 Already-done steps are skipped: if the package is installed, setup jumps straight to the
 app integration.
@@ -152,14 +184,14 @@ contfu integrations scan <id-or-name> [--format default|agent|json] [--full]
 contfu integrations scan <id-or-name> --select  # discover and choose collections interactively
 contfu integrations add  <id-or-name> [--refs <ref> ... | --all | --select] \
   [--format default|agent|json] [--full]
-contfu integrations regenerate-key <id-or-name> # rotate an app integration's API key
+contfu integrations regenerate-key <id-or-name> [--env-file .env] [--dry-run] # rotate an app integration's sync key
 ```
 
 Create flags: `-n/--name` (required), `-t/--type` (one of the Service IDs from
 `contfu integrations types`; default `notion`), `--token`, `--username` plus
 `--application-password` for WordPress application-password auth, `--url <url-or-id>` for
 Service base URLs or service-specific identifiers such as a Contentful space ID,
-`--project-id` for Sanity, `--scope`/`--scopes`, `--webhook-secret`, webhook target
+`--project-id` for Sanity, `--scope`/`--scopes`, `--opts <json>` for service-specific options, `--webhook-secret`, webhook target
 `--webhook-header`, `--webhook-max-attempts`, and `--webhook-delivery-window`, Contentful
 `--contentful-api-mode delivery|preview`, `--contentful-delivery-token`,
 `--contentful-preview-token`, and `--contentful-management-token`, `--include-drafts` /
@@ -174,8 +206,10 @@ and may use `{collection}`, `{collectionName}`, or `{itemId}`. Use `--webhook-he
 Name=Value[,Name=Value]` for static outbound headers; Contfu-managed content type, version,
 timestamp, and signature headers take precedence. Unknown `--type` values fail before
 any request is sent. Update flags include `-n/--name`, `--token`, WordPress credential flags,
-Contentful API-mode/token flags, `--scope`/`--scopes`, `--webhook-secret`, webhook target flags,
-draft-mode flags, localization flags, and `-d, --data <json>`.
+Contentful API-mode/token flags, `--scope`/`--scopes`, `--opts <json>`, `--webhook-secret`, webhook target flags,
+draft-mode flags, localization flags, and `-d, --data <json>`. `regenerate-key` writes the
+rotated `CONTFU_KEY` directly into `--env-file` (default `.env`) and ensures the file is
+gitignored.
 
 Localization flags: `--i18n-locales <en,de>`, `--i18n-active-locales inherit|custom:<locales>`,
 `--i18n-locale-map <raw=locale,...>`, and `--reset-i18n`. Locale map values must be active
@@ -186,7 +220,7 @@ for compact TOON output, and add `--full` for all fields. `scan --select` and `a
 open the same interactive picker. Each `--refs '<ref>'` preserves one exact scanned ref, including
 commas and whitespace; repeat the flag for multiple selections (the former comma-separated
 syntax is no longer supported). `add --refs` and `add --all` are better for scripts. `add`
-imports source collections so they get numeric IDs usable as `--source-id`
+imports source collections so they get collection IDs usable as `--source-id`
 in flows. See [Integrations](./integrations.md).
 
 ## Components
@@ -231,14 +265,14 @@ contfu collections full-refresh <id-or-name> [--wait] [--dry-run]
 contfu collections full-resync <id-or-name> [--refresh-source-first] [--wait] [--dry-run]
 contfu collections pause <id-or-name> [--dry-run]
 contfu collections resume <id-or-name> [--dry-run]
-contfu collections operations <id-or-name> [-f json]
+contfu collections operations <id-or-name> [-f default|agent|json] [--full]
 ```
 
 | Flag                            | Description                                                                                        |
 | ------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `--display-name <name>`         | Required for create.                                                                               |
 | `-n, --name <name>`             | camelCase slug (auto-derived if omitted).                                                          |
-| `--integration-id <id-or-name>` | Associate with an app integration (prefer the ID).                                                 |
+| `--integration-id <id-or-name>` | Associate with an integration (prefer the ID).                                                     |
 | `--content`                     | Include rich content blocks in synced items.                                                       |
 | `--no-content`                  | Exclude rich content blocks from synced items.                                                     |
 | `--i18n-locale-field <field>`   | Raw source property used for locale extraction.                                                    |
@@ -248,6 +282,10 @@ contfu collections operations <id-or-name> [-f json]
 | `--i18n-grouping-key <field>`   | Normal scalar property used to group translated variants for fallback. System fields are rejected. |
 | `--reset-i18n`                  | Reset user i18n overrides and keep detected i18n.                                                  |
 | `-d, --data <json>`             | Raw JSON body.                                                                                     |
+
+For curated Web sources, use `-d` with `integrationId`, newline-separated `ref`, and optional
+`options.schemaUrl`; see [Web collection setup](./collections.md#create-a-curated-web-source-collection).
+Web sources do not use scan/add.
 
 `sync-now` starts an ordinary source pull and `full-refresh` rebuilds source state before pulling. Add
 `--wait` to either command to poll its source operation until `COMPLETED`, `FAILED`, or `BLOCKED`;
@@ -281,6 +319,19 @@ preserved as `unknown(<value>)`.
 
 See [Flows](./flows.md).
 
+## Incidents
+
+Inspect and resolve schema, mapping, and validation incidents in the selected workspace:
+
+```bash
+contfu incidents list [--collection <id>] [--flow <id>] [--include-resolved] [-f default|agent|json] [--full]
+contfu incidents dismiss <incident-id>
+contfu incidents auto-resolve <incident-id> [--yes|-y]
+contfu incidents auto-resolve-all [--collection <id>] [--flow <id>] [--yes|-y]
+```
+
+See [Flows → Incidents](./flows.md#incidents).
+
 ## Type generation
 
 ```bash
@@ -308,7 +359,7 @@ contfu items query -u <server-url> [options]
 contfu items count -u <server-url> [options]
 
 # or set CONTFU_SERVER_URL instead of passing -u each time
-CONTFU_SERVER_URL=http://localhost:5173 contfu items query
+CONTFU_SERVER_URL=http://localhost:3001 contfu items query
 ```
 
 | Option                                 | Description                                            |

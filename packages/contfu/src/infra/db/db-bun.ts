@@ -10,9 +10,8 @@ import {
   runEmbeddedMigrations,
   type DrizzleMigrationExecutor,
 } from "./db-shared";
-import * as schema from "./schema";
 
-export type Database = SQLiteBunDatabase<typeof schema, EmptyRelations>;
+export type Database = SQLiteBunDatabase<EmptyRelations>;
 export type DbCtx = Parameters<Parameters<Database["transaction"]>[0]>[0] | Database;
 
 export async function createBunDatabaseClient(
@@ -30,7 +29,7 @@ export async function createBunDatabaseClient(
     client.run(`PRAGMA journal_mode = ${options.journalMode === "delete" ? "DELETE" : "WAL"}`);
   }
 
-  const db = drizzle({ client, schema });
+  const db = drizzle({ client });
   if (!options.readonly)
     runEmbeddedMigrations(db as unknown as DrizzleMigrationExecutor, migrations);
   return db;

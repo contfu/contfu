@@ -234,4 +234,19 @@ CREATE INDEX "idx_items_deletedAt" ON "items" ("deletedAt");`,
 ALTER TABLE "collections" ADD COLUMN "refTargets" blob;
 `,
   },
+  {
+    name: "20261120181000_post_contfu_0_3_13_squash",
+    timestamp: 20261120181000,
+    sql: `
+ALTER TABLE "collections" ADD COLUMN "components" blob;
+--> statement-breakpoint
+CREATE TABLE "component_catalog" (
+  "identity" blob,
+  "key" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+  "version" blob,
+  "components" blob,
+  CONSTRAINT "component_catalog_singleton" CHECK ("key" = 1)
+);
+`,
+  },
 ];

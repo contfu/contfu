@@ -11,7 +11,7 @@ you can switch between the two without rewriting query code.
 | `@contfu/contfu` | Your app process runs the Contfu runtime and reads the Local Store directly.           | `contfu()` → `{ query }`              |
 | `@contfu/client` | Your app queries a [self-hosted Server](./deployment.md#self-hosted-server) over HTTP. | `contfuClient(url, token?, options?)` |
 
-### Embedded runtime (`@contfu/contfu`)
+### Embedded runtime
 
 ```ts
 import { contfu } from "@contfu/contfu";
@@ -25,14 +25,16 @@ const posts = await query("blogPost", { limit: 10 });
 `handleFileRequest` helper. See [Deployment](./deployment.md#embedded-runtime) for
 the runtime options.
 
-### HTTP (Client)
+### HTTP client
 
 ```ts
 import { contfuClient } from "@contfu/client";
 
 const query = contfuClient("https://content.example.com", undefined, {
-  // If the Server uses CONTFU_BASIC_AUTH=user:password:
+  // If the Server uses CONTFU_BASIC_AUTH=user:password (string or { username, password }):
   basicAuth: "user:password",
+  // Optional prefix for resolved file URLs (default "/files"):
+  filesBasePath: "/files",
 });
 
 const posts = await query("blogPost", { limit: 10 });
@@ -71,9 +73,13 @@ Every result is a `QueryResultArray` — an array of items that also carries pag
 | `with`                | Nested relationship queries (see [Relations](#relations)).                                     |
 | `flat`                | Flatten nested object props into dot-separated result keys.                                    |
 | `locale` / `fallback` | Locale selection for this query — see [Localization](./i18n.md#per-query-overrides).           |
+| `plainDatesAs`        | How `PLAINDATE` values are returned: `"string"` (`YYYY-MM-DD`, default) or `"milliseconds"`.   |
+| `includeDeleted`      | Include soft-deleted items (exposing `$deletedAt`) alongside active items.                     |
+| `onlyDeleted`         | Return only soft-deleted items.                                                                |
+| `fileMode`            | Control resolved file URLs: `"local"` (served from your boundary) or `"remote"`.               |
 
-HTTP-client-only options for [server-side rendering](./rich-content.md#server-side-rendering-through-the-http-client):
-`contentAs` (`"html"` \| `"markdown"`), `htmlOptions`, `markdownOptions`.
+HTTP-client-only options for [client-side rich-content formatting](./rich-content.md#automatic-rendering-in-the-http-client):
+`contentAs` (`"object"` \| `"html"` \| `"markdown"`), `htmlOptions`, `markdownOptions` (formatted in `@contfu/client` after receiving JSON `Block[]` from `@contfu/server`).
 
 ## Filters
 
@@ -114,7 +120,7 @@ There is no separate “property is one of these values” helper; combine `eq` 
 
 ## Relations
 
-Model relationships as `ref[]` properties ([Collections](./collections.md#property-types)).
+Model relationships as `REF` or `REFS` properties ([Collections](./collections.md#property-types)).
 Query across them in two directions:
 
 - `linksTo` — items that reference a given target.
@@ -149,7 +155,7 @@ const { meta } = page;
 
 ## Typed queries
 
-Generate types and pass `Collections` as the client generic so collection names, props,
+Generate types and pass `ContfuCollections` as the client generic so collection names, props,
 filters, and sorts are all type-checked:
 
 ```bash
@@ -158,20 +164,20 @@ contfu integrations types <app-integration-id> > src/types/contfu.ts
 
 ```ts
 import { contfuClient } from "@contfu/client";
-import type { Collections } from "./types/contfu";
+import type { ContfuCollections } from "./types/contfu";
 
 const basicAuth = process.env.CONTFU_BASIC_AUTH;
-export const cq = contfuClient<Collections>(
+export const cq = contfuClient<ContfuCollections>(
   process.env.CONTFU_SERVER_URL!,
   undefined,
   basicAuth ? { basicAuth } : {},
 );
 
-// `"blogPost"` is checked against Collections; `p.title` is typed.
+// `"blogPost"` is checked against ContfuCollections; `p.title` is typed.
 const posts = await cq("blogPost", { filter: (p) => cq.like(p.title, "%release%") });
 ```
 
-The embedded client is generic the same way: `contfu<Collections>()`.
+The embedded client is generic the same way: `contfu<ContfuCollections>()`.
 
 Regenerate types after changing collections, mappings, or [active
 locales](./i18n.md#active-locales). See [Collections → Generated
@@ -185,10 +191,10 @@ is fetched. Do not instantiate a fresh client per route, page, or component:
 ```ts
 // src/lib/server/contfu.ts
 import { contfuClient } from "@contfu/client";
-import type { Collections } from "../types/contfu";
+import type { ContfuCollections } from "../types/contfu";
 
 const basicAuth = process.env.CONTFU_BASIC_AUTH;
-export const cq = contfuClient<Collections>(
+export const cq = contfuClient<ContfuCollections>(
   process.env.CONTFU_SERVER_URL!,
   undefined,
   basicAuth ? { basicAuth } : {},
@@ -201,7 +207,7 @@ Framework placement:
 - **Next.js** — Server Components, `getServerSideProps`, or `getStaticProps`.
 - **Astro** — `.astro` frontmatter or API routes.
 - **Plain Node/Bun** — anywhere on the server; use
-  [`@contfu/connect`](./deployment.md#embedded-runtime) for live updates.
+  [`@contfu/connect`](./deployment.md#sync-event-stream) for live updates.
 
 ## Localized queries
 

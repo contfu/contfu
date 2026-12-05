@@ -18,6 +18,8 @@ import { resumeMediaQueue } from "./features/files/resumeMediaQueue";
 import { processFilesSync, processPropertyFilesSync } from "./shared/files/processFiles";
 import { deleteFilesByItem } from "./features/files/deleteFilesByItem";
 import { pruneItemFiles } from "./features/files/pruneItemFiles";
+import { applyComponentCatalog } from "./features/collections/applyComponentCatalog";
+import { applyApplicationIdentity } from "./features/collections/applyApplicationIdentity";
 import { setCollection } from "./features/collections/setCollection";
 import { renameCollection } from "./features/collections/renameCollection";
 import { removeCollectionByName } from "./features/collections/removeCollectionByName";
@@ -119,7 +121,13 @@ export async function* connect<CMap = unknown>(opts?: {
 
   let snapshotCandidates: Map<string, Set<number>> | undefined;
 
-  const stream = connectToStream({ ...baseOpts, connectionEvents: true });
+  const stream = connectToStream({
+    ...baseOpts,
+    connectionEvents: true,
+    onApplicationIdentity: (identity) => {
+      db.transaction((tx) => applyApplicationIdentity(identity, tx));
+    },
+  });
   activeStream = {
     resolveFileLease: (...args) => stream.resolveFileLease!(...args),
   };
@@ -256,7 +264,9 @@ function persistSyncEvent<CMap>(
 ): void {
   let resumeQueue = false;
   db.transaction((tx) => {
-    if (event.type === EventType.COLLECTION_SCHEMA) {
+    if (event.type === EventType.COMPONENT_CATALOG) {
+      applyComponentCatalog(event.version, event.components, tx);
+    } else if (event.type === EventType.COLLECTION_SCHEMA) {
       setCollection(
         event.collection,
         event.displayName,
@@ -264,6 +274,8 @@ function persistSyncEvent<CMap>(
         event.i18n,
         tx,
         event.refTargets,
+        event.components,
+        event.catalogVersion,
       );
     } else if (event.type === EventType.COLLECTION_RENAMED) {
       renameCollection(event.oldName, event.newName, event.newDisplayName, tx);
@@ -336,7 +348,7 @@ function persistSyncEvent<CMap>(
       if (fileStore && localFiles) deleteFilesByItem(event.item, tx);
       deleteItem(event.item, tx);
     }
-    setSyncIndex(event.index, tx);
+    if (event.type !== EventType.COMPONENT_CATALOG) setSyncIndex(event.index, tx);
   });
   if (resumeQueue) resumeMediaQueue();
 }

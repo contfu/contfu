@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.5] - 2026-12-05
+
+### Added
+
+- Scope API keys by per-resource read/write permissions and selected workspaces, with consent-bound grants for CLI login.
+
+### Fixed
+
+- Restore public Web source setup and worktree bootstrap.
+
 ## [0.2.4] - 2026-10-21
 
 ### Fixed

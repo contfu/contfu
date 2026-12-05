@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.1.16] - 2026-12-05
+
+### Added
+
+- Decode application component catalog event 13 and authenticated identity in an optional PING prelude; existing item/schema event fields remain unchanged.
+
+### Changed
+
+- Update dependencies and adopt Drizzle RC5.
+
+### Fixed
+
+- Buffer WebSocket messages before yielding STREAM_CONNECTED so an immediate identity prelude cannot be lost while consumers pause iteration.
+
 ## [0.1.15] - 2026-11-01
 
 ### Changed

@@ -9,6 +9,7 @@ import {
   mediaMasterTable,
   mediaVariantTable,
   syncTable,
+  componentCatalogTable,
 } from "../src/infra/db/schema";
 
 /**
@@ -24,5 +25,6 @@ export function truncateAllTables(): void {
   db.delete(internalLinkTable).run();
   db.delete(itemsTable).run();
   db.delete(syncTable).run();
+  db.delete(componentCatalogTable).run();
   db.delete(collectionsTable).run();
 }

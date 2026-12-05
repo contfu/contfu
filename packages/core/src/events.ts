@@ -15,6 +15,7 @@ export const EventType = defineEnum({
   COLLECTION_SCHEMA: 10,
   COLLECTION_RENAMED: 11,
   COLLECTION_REMOVED: 12,
+  COMPONENT_CATALOG: 13,
   // Item events (30-49)
   ITEM_CHANGED: 30,
   ITEM_DELETED: 31,

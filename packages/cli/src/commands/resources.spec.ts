@@ -1285,6 +1285,29 @@ describe("listIntegrationTypes", () => {
 });
 
 describe("dry run", () => {
+  test("key-generating app creation previews canonical locales without side effects", async () => {
+    await create(
+      "integrations",
+      undefined,
+      {
+        name: "Localized app",
+        type: "app",
+        "generate-key": true,
+        "i18n-locales": "en-us,de,en-US",
+        "i18n-active-locales": "custom:en-us,de",
+        "i18n-locale-map": "English=en-us",
+      },
+      "app.env",
+      { dryRun: true },
+    );
+    expect(mockFetch).not.toHaveBeenCalled();
+    const output = logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+    expect(output).toContain('"locales": [');
+    expect(output).toContain('"en-US"');
+    expect(output).toContain('"English": "en-US"');
+    expect(output).toContain('"envFile": "app.env"');
+  });
+
   test("create integration does not POST and redacts secrets", async () => {
     await create(
       "integrations",

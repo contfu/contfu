@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.1.17] - 2026-12-05
+
+### Changed
+
+- Prepare UI components and copy for first release.
+- Update dependencies and adopt Drizzle RC5.
+
+### Fixed
+
+- Improve mobile actions and Local Store navigation.
+
 ## [0.1.16] - 2026-10-21
 
 ### Changed

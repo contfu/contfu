@@ -1,15 +1,15 @@
 # Full Project Setup
 
-This is the end-to-end flow. The SKILL.md bootstrap already integrations scaned existing state — use that context to skip completed steps.
+This is the end-to-end flow. The SKILL.md bootstrap already scanned existing state — use that context to skip completed steps.
 
 ## The data flow
 
 ```
 CMS (Notion, Strapi, etc.)
   → CMS Integration (OAuth or token)
-    → Source collections (integrations scaned via web UI)
-      → App integration (app API key)
-        → Target collections (content buckets, owned by the client)
+    → Source collections (scanned via CLI or web UI)
+      → App integration (app sync key)
+        → Target collections (content buckets, owned by the app)
           → Flows (source → target mapping)
             → Client SDK (query in code)
 ```
@@ -82,7 +82,7 @@ Scan available source collections and add them via the CLI:
 
 ```bash
 contfu integrations scan <cms-integration-id> -a       # list available source collections
-contfu integrations add <cms-integration-id> --all     # import all, or --refs <refs> for specific ones
+contfu integrations add <cms-integration-id> --all     # import all, or repeat --refs '<ref>' for specific ones
 ```
 
 After import, source collection IDs are available:
@@ -105,6 +105,6 @@ To create a flow, you need the source collection ID (from `contfu collections li
 contfu flows create --source-id <source-id> --target-id <target-id>
 ```
 
-## Step 5 — SDK setup
+## Step 6 — SDK setup
 
 Load `ref-client-sdk.md` for package installation, type generation, typed client setup, and replacing mock content with live Contfu queries.

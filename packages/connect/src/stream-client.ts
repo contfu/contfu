@@ -1,7 +1,9 @@
-import type { RefTargets } from "@contfu/core";
+import type { RefTargets, ComponentSchema } from "@contfu/core";
 import { isItemIdentity, type ItemIdentity } from "@contfu/core";
 import {
   ClientEventType,
+  isComponentCatalogVersion,
+  isApplicationCatalogIdentity,
   ApplicationCommand,
   CommandResult,
   EventType,
@@ -62,6 +64,8 @@ export type SchemaEvent = {
   displayName: string;
   schema: CollectionSchema;
   refTargets?: RefTargets;
+  components?: ComponentSchema[];
+  catalogVersion?: import("@contfu/core").ComponentCatalogVersion;
   i18n?: EffectiveCollectionI18nConfig;
   index: number;
 };
@@ -90,7 +94,15 @@ export type RefreshAllCommandResultEvent = {
 };
 export type CommandResultEvent = RefreshCommandResultEvent | RefreshAllCommandResultEvent;
 
+export type ComponentCatalogEvent = {
+  type: typeof EventType.COMPONENT_CATALOG;
+  version: import("@contfu/core").ComponentCatalogVersion;
+  components: ComponentSchema[];
+  index?: number;
+};
+
 export type ItemEvent =
+  | ComponentCatalogEvent
   | ItemChangedEvent
   | ItemDeletedEvent
   | SchemaEvent
@@ -137,6 +149,10 @@ const CONTFU_URL = "https://contfu.com";
 const SYNC_TRANSPORT = "websocket";
 
 type BaseOpts = {
+  /** Authenticated identity prelude; separate from catalog payload and item ACKs. */
+  onApplicationIdentity?: (
+    identity: import("@contfu/core").ApplicationCatalogIdentity,
+  ) => void | Promise<void>;
   /** Authentication key. If not provided, CONTFU_KEY env var (base64url) is used. */
   key?: Buffer;
   /** Enable automatic reconnection on disconnect (default: true) */
@@ -396,6 +412,20 @@ async function* streamEvents(
               !isLeaseResponsePayload(payload));
 
           for (const wireEvent of wireEvents) {
+            if (wireEvent[0] === EventType.PING && wireEvent[1] !== undefined) {
+              if (!isApplicationCatalogIdentity(wireEvent[1])) {
+                shouldReconnect = false;
+                throw Error("Invalid authenticated application identity");
+              }
+              try {
+                await opts.onApplicationIdentity?.(wireEvent[1]);
+                if (!shouldReconnect) return;
+              } catch (error) {
+                shouldReconnect = false;
+                throw error;
+              }
+              continue;
+            }
             const leaseResponse = fromWireLeaseResponse(wireEvent);
             if (leaseResponse) {
               const [_, requestId, status, leaseUrl, expiresAt] = leaseResponse;
@@ -698,39 +728,45 @@ async function openWebSocketConnection(
   key: Buffer,
 ): Promise<TransportConnection> {
   const wsUrl = buildWebSocketUrl(syncEndpoint, key);
-  const socket = await createWebSocket(wsUrl);
+  // Register handlers before awaiting open or yielding STREAM_CONNECTED.
+  // Otherwise an immediate identity prelude can be dropped before events()
+  // starts, leaving a known store unguarded during payload unavailability.
+  const socket = new WebSocket(wsUrl);
+  const queue = createAsyncQueue<WireStreamPayload>();
   let disconnectReason: string | undefined;
-
+  const opened = Promise.withResolvers<void>();
+  socket.onopen = () => opened.resolve();
+  socket.onmessage = (message) => {
+    try {
+      if (typeof message.data === "string") {
+        queue.push(JSON.parse(message.data) as WireStreamPayload);
+        return;
+      }
+      const payload =
+        message.data instanceof ArrayBuffer
+          ? new Uint8Array(message.data)
+          : message.data instanceof Blob
+            ? null
+            : new Uint8Array(message.data as ArrayBufferLike);
+      if (!payload) return;
+      queue.push(JSON.parse(new TextDecoder().decode(payload)) as WireStreamPayload);
+    } catch (error) {
+      queue.fail(error instanceof Error ? error : new Error("Invalid WebSocket message"));
+    }
+  };
+  socket.onerror = () => {
+    const error = new Error("WebSocket connection failed");
+    opened.reject(error);
+    queue.fail(error);
+  };
+  socket.onclose = (event) => {
+    disconnectReason = event.reason || `WebSocket closed (${event.code})`;
+    opened.reject(new Error(disconnectReason));
+    queue.finish();
+  };
+  await opened.promise;
   return {
     async *events() {
-      const queue = createAsyncQueue<WireStreamPayload>();
-
-      socket.onmessage = (message) => {
-        try {
-          if (typeof message.data === "string") {
-            queue.push(JSON.parse(message.data) as WireStreamPayload);
-            return;
-          }
-          const payload =
-            message.data instanceof ArrayBuffer
-              ? new Uint8Array(message.data)
-              : message.data instanceof Blob
-                ? null
-                : new Uint8Array(message.data as ArrayBufferLike);
-          if (!payload) return;
-          queue.push(JSON.parse(new TextDecoder().decode(payload)) as WireStreamPayload);
-        } catch (error) {
-          queue.fail(error instanceof Error ? error : new Error("Invalid WebSocket message"));
-        }
-      };
-      socket.onerror = () => {
-        queue.fail(new Error("WebSocket connection failed"));
-      };
-      socket.onclose = (event) => {
-        disconnectReason = event.reason || `WebSocket closed (${event.code})`;
-        queue.finish();
-      };
-
       yield* queue.iterate();
     },
     sendAck() {
@@ -915,9 +951,25 @@ function fromWireEvent(
       };
     }
 
+    case EventType.COMPONENT_CATALOG: {
+      const [, version, components, index] = wireEvent;
+      if (!isComponentCatalogVersion(version) || !Array.isArray(components))
+        throw new Error("Invalid component catalog event");
+      return { type: EventType.COMPONENT_CATALOG, version, components, index };
+    }
     case EventType.COLLECTION_SCHEMA: {
-      const [, collection, displayName, schema, i18n, maybeHashOrIndex, maybeIndex, refTargets] =
-        wireEvent;
+      const [
+        ,
+        collection,
+        displayName,
+        schema,
+        i18n,
+        maybeHashOrIndex,
+        maybeIndex,
+        refTargets,
+        components,
+        catalogVersion,
+      ] = wireEvent;
       const index = typeof maybeHashOrIndex === "number" ? maybeHashOrIndex : maybeIndex;
       if (typeof index !== "number") {
         console.warn("Ignoring COLLECTION_SCHEMA event without sync index");
@@ -930,6 +982,8 @@ function fromWireEvent(
         schema,
         i18n: i18n ?? undefined,
         refTargets,
+        ...(components == null ? {} : { components }),
+        ...(catalogVersion === undefined ? {} : { catalogVersion }),
         index,
       };
     }
@@ -979,14 +1033,6 @@ function fromWireEvent(
       console.warn(`Unknown wire event type: ${type}`);
       return null;
   }
-}
-
-function createWebSocket(url: string): Promise<WebSocket> {
-  return new Promise((resolve, reject) => {
-    const socket = new WebSocket(url);
-    socket.onopen = () => resolve(socket);
-    socket.onerror = () => reject(new Error("WebSocket connection failed"));
-  });
 }
 
 function createAsyncQueue<T>() {

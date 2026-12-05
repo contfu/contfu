@@ -1,4 +1,5 @@
 export * from "./api";
+export * from "./api-key-access";
 export * from "./source-operations";
 export {
   asColor,

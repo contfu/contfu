@@ -321,25 +321,33 @@ function toComponentTypeName(componentUid: string): string {
   return `${parts.map((p) => p[0].toUpperCase() + p.slice(1)).join("")}Component`;
 }
 
-function collectComponents(collections: TypeGenerationInput[]): ComponentSchema[] {
-  const blocks = new Map<string, ComponentSchema>();
+type CollectedComponent = ComponentSchema & { referenceOnly?: boolean };
+
+function collectComponents(collections: TypeGenerationInput[]): CollectedComponent[] {
+  const blocks = new Map<string, CollectedComponent>();
   for (const col of collections) {
     for (const block of col.components ?? []) {
       const existing = blocks.get(block.name);
-      if (!existing) blocks.set(block.name, block);
+      if (!existing || existing.referenceOnly) blocks.set(block.name, block);
       else {
         const props = Array.isArray(existing.props) ? existing.props : [existing.props];
         const next = Array.isArray(block.props) ? block.props : [block.props];
         existing.props = deduplicateSchemas([...props, ...next]);
       }
     }
-    const sources: CollectionSchema[] =
-      col.inflowSchemas && col.inflowSchemas.length > 0 ? col.inflowSchemas : [col.schema];
+    const sources: CollectionSchema[] = [
+      ...(col.inflowSchemas && col.inflowSchemas.length > 0 ? col.inflowSchemas : [col.schema]),
+      ...(col.components ?? []).flatMap((component) =>
+        Array.isArray(component.props) ? component.props : [component.props],
+      ),
+    ];
     for (const source of sources) {
       for (const value of Object.values(source)) {
         if ((propertyTypeBase(schemaType(value)) & PropertyType.BLOCK) === 0) continue;
         for (const name of schemaEnumValues(value) ?? []) {
-          if (!blocks.has(name)) blocks.set(name, { name, props: {} });
+          // An outstanding reference is not a catalog definition. Keep a structural
+          // placeholder (no trusted props) rather than erase existing block contracts/items.
+          if (!blocks.has(name)) blocks.set(name, { name, props: {}, referenceOnly: true });
         }
       }
     }
@@ -540,7 +548,7 @@ export function generateApplicationIntegrationTypes(collections: TypeGenerationI
 
     const unique = col.inflowSchemas ? deduplicateSchemas(col.inflowSchemas) : [];
     if (unique.length >= 2) {
-      lines.push(`  ${col.name}:`);
+      lines.push(`  ${renderPropertyKey(col.name)}:`);
       for (let i = 0; i < unique.length; i++) {
         lines.push(
           ...renderUnionMember(
@@ -555,7 +563,7 @@ export function generateApplicationIntegrationTypes(collections: TypeGenerationI
         );
       }
     } else {
-      lines.push(`  ${col.name}: {`);
+      lines.push(`  ${renderPropertyKey(col.name)}: {`);
       for (const [key, value] of Object.entries(col.schema)) {
         if (!shouldRenderSchemaKey(key, col.i18n)) continue;
         const sys = SYSTEM_SCHEMA_KEYS[key];

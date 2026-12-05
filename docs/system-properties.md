@@ -14,24 +14,25 @@ built-in application system property.
 
 ## Reference
 
-| Property       | Type           | Meaning                                                                                                                           | Filterable |
-| -------------- | -------------- | --------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| `$id`          | number         | Stable item identifier within its collection.                                                                                     | yes        |
-| `$collection`  | string         | The collection the item belongs to.                                                                                               | yes        |
-| `$changedAt`   | number         | Upstream version timestamp, or fetch time for Web without `Last-Modified`. Drives incremental sync and is the default sort.       | yes        |
-| `$createdAt`   | number         | When the source created the item.                                                                                                 | yes        |
-| `$publishedAt` | number \| null | When the source published the item. `null`/absent for unpublished items.                                                          | yes        |
-| `$scheduledAt` | number \| null | Planned publication time, not evidence of publication; absent when no schedule is exposed.                                        | yes        |
-| `$scope`       | string         | Source collection scope name; absent for unscoped items. Derived by Contfu, not supplied by source content.                       | yes        |
-| `$locale`      | string         | Normalized BCP 47 locale of a localized item variant. See [Localization](./i18n.md).                                              | yes        |
-| `$draft`       | boolean        | Present on draft-capable item collections; `true` when the item is a draft. Missing values are treated as `false` when filtering. | yes        |
+| Property       | Type                               | Meaning                                                                                                                           | Filterable                              |
+| -------------- | ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `$id`          | `[collection: string, id: number]` | Stable item identity tuple (`ItemIdentity`) pairing collection slug and numeric item ID.                                          | yes                                     |
+| `$collection`  | string                             | The collection the item belongs to.                                                                                               | yes                                     |
+| `$changedAt`   | number                             | Upstream version timestamp, or fetch time for Web without `Last-Modified`. Drives incremental sync and is the default sort.       | yes                                     |
+| `$createdAt`   | number                             | When the source created the item.                                                                                                 | yes                                     |
+| `$publishedAt` | number \| null                     | When the source published the item. `null`/absent for unpublished items.                                                          | yes                                     |
+| `$scheduledAt` | number \| null                     | Planned publication time, not evidence of publication; absent when no schedule is exposed.                                        | yes                                     |
+| `$deletedAt`   | number                             | Soft-deletion timestamp when querying with `includeDeleted` or `onlyDeleted`.                                                     | no (use `includeDeleted`/`onlyDeleted`) |
+| `$scope`       | string                             | Source collection scope name; absent for unscoped items. Derived by Contfu, not supplied by source content.                       | yes                                     |
+| `$locale`      | string                             | Normalized BCP 47 locale of a localized item variant. See [Localization](./i18n.md).                                              | yes                                     |
+| `$draft`       | boolean                            | Present on draft-capable item collections; `true` when the item is a draft. Missing values are treated as `false` when filtering. | yes                                     |
 
-All timestamp values (`$changedAt`, `$createdAt`, `$publishedAt`, `$scheduledAt`) are **epoch milliseconds** (the same units as `Date.now()`), so they compare and sort numerically.
+All timestamp values (`$changedAt`, `$createdAt`, `$publishedAt`, `$scheduledAt`, `$deletedAt`) are **epoch milliseconds** (the same units as `Date.now()`), so they compare and sort numerically.
 
 ## Source scope
 
 `$scope` is the name stored on the item's **source collection**, for example a Contentful
-environment, Sanity dataset, or GitHub branch. It is applied after content mappings at
+environment or Sanity dataset. It is applied after content mappings at
 application delivery: neither source fields nor mappings can spoof it. It is absent (not
 `null` or an empty placeholder) for unscoped sources. Multiple inflows can deliver different
 scopes into the same name-based application collection. Generated item types always include
@@ -143,11 +144,14 @@ The same properties are available through the HTTP client (`@contfu/client`); se
 When a collection exposes them, the normalized props appear on its generated item type:
 
 ```ts
-type BlogPost = {
-  title: string;
-  // …content fields…
-  $createdAt: number;
-  $publishedAt: number | null;
+export type ContfuCollections = {
+  blogPost: {
+    title: string;
+    // …content fields…
+    $createdAt?: number;
+    $publishedAt?: number;
+    $scope?: string;
+  };
 };
 ```
 

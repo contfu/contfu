@@ -1,6 +1,6 @@
 # Deployment
 
-Contfu's **Contfu** is managed — you use it at [contfu.com](https://contfu.com) and
+**Contfu** is a managed service — you use it at [contfu.com](https://contfu.com) and
 never host it. What you deploy is the **Contfu runtime and local store library** that holds your synchronized
 content, in one of two shapes:
 
@@ -27,7 +27,8 @@ This is the app integration's key (the `CONTFU_KEY` written by
 
 When the key is unset, the Contfu runtime does **not** connect — but the Server/embedded app
 can still query an existing Local Store. This is useful for read-only replicas or local
-development against a pre-seeded database.
+development against a pre-seeded database. See [Offline replicas](./offline-replicas.md) for
+read-only SQLite replicas and the single-consumer sync constraint.
 
 ## Self-hosted Server
 
@@ -63,15 +64,17 @@ Bun.serve({ ...createServeOptions(), port: 3000 });
 ```
 
 `serve(opts)` accepts `{ port, db, i18n }`; everything else comes from environment
-variables below.
+variables below. `@contfu/server` also ships a `contfu-server` binary (`contfu-server --db <path> --port 3001`).
 
 ### Environment variables
 
 | Variable                     | Default            | Description                                                                |
 | ---------------------------- | ------------------ | -------------------------------------------------------------------------- |
 | `CONTFU_KEY`                 | —                  | Authentication key for Contfu (base64url). Unset → no sync, query-only.    |
+| `PORT`                       | `3001`             | HTTP port for `@contfu/server` / `contfu-server`.                          |
 | `CONTFU_DB` / `DATABASE_URL` | `/data/db` (image) | SQLite Local Store path.                                                   |
 | `FILE_URL`                   | (in the database)  | File storage location — see below.                                         |
+| `M4K_URL`                    | —                  | Remote media optimizer endpoint (`@contfu/media-optimizer-remote`).        |
 | `CONTFU_BASIC_AUTH`          | —                  | `user:password` to require HTTP basic auth on every request.               |
 | `CONTFU_DEFAULT_LOCALE`      | —                  | Default locale for clients that send none.                                 |
 | `CONTFU_FALLBACK_LOCALE`     | —                  | Fallback locale; `true` = fall back to the default, `false` = no fallback. |
@@ -96,19 +99,19 @@ const query = contfuClient("https://content.example.com", undefined, {
 The query client uses the Server's public HTTP API, and the same routes are useful for
 health checks or debugging:
 
-| Route                              | Purpose                                                                                           |
-| ---------------------------------- | ------------------------------------------------------------------------------------------------- |
-| `GET /api/items`                   | Query items with the documented query parameters (`filter`, `sort`, `limit`, etc.).               |
-| `GET /api/collections/:name/items` | Query one collection; accepts the same query parameters as `/api/items`.                          |
-| `GET /api/items/:id`               | Fetch one item by Contfu item id; supports `include` and `with`.                                  |
-| `GET /api/items/:id/files`         | List files linked to one item.                                                                    |
-| `GET /api/collections`             | List collections.                                                                                 |
-| `GET /api/collections/:name`       | Return collection metadata, admin query rows, schema, and generated types.                        |
-| `GET /api/query-items`             | UI/admin item listing endpoint with collection, change-window, filter, sort, and page parameters. |
-| `GET /api/types`                   | Return generated application TypeScript types.                                                    |
-| `GET /api/status`                  | Return item, collection, file, and sync-status counts.                                            |
-| `GET /api/live`                    | Server-sent events for runtime status and data-change notifications.                              |
-| `GET /files/:path`                 | Serve stored files and on-demand media variants.                                                  |
+| Route                                              | Purpose                                                                                           |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `GET /api/items`                                   | Query items with the documented query parameters (`filter`, `sort`, `limit`, etc.).               |
+| `GET /api/collections/:name/items`                 | Query one collection; accepts the same query parameters as `/api/items`.                          |
+| `GET /api/collections/:collection/items/:id`       | Fetch one item by collection and numeric item id; supports `include` and `with`.                  |
+| `GET /api/collections/:collection/items/:id/files` | List files linked to one item.                                                                    |
+| `GET /api/collections`                             | List collections.                                                                                 |
+| `GET /api/collections/:name`                       | Return collection metadata, admin query rows, and generated types.                                |
+| `GET /api/query-items`                             | UI/admin item listing endpoint with collection, change-window, filter, sort, and page parameters. |
+| `GET /api/types`                                   | Return generated application TypeScript types.                                                    |
+| `GET /api/status`                                  | Return item, collection, file, and sync-status counts.                                            |
+| `GET /api/live`                                    | Server-sent events for runtime status and data-change notifications.                              |
+| `GET /files/:path`                                 | Serve stored files and on-demand media variants.                                                  |
 
 When Basic auth is enabled, it applies to all of these routes.
 
@@ -145,18 +148,21 @@ The default Local Store path is `data/contfu.sqlite`; override with `DATABASE_UR
 
 ### Runtime options
 
-| Option                  | Default                  | Description                                                                                                                                                                           |
-| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `key`                   | `process.env.CONTFU_KEY` | Contfu auth key.                                                                                                                                                                      |
-| `fileStore`             | database-backed          | Where downloaded files are stored ([below](#file--media-storage)).                                                                                                                    |
-| `mediaOptimizer`        | —                        | Media processing implementation.                                                                                                                                                      |
-| `mediaMaster`           | enabled                  | Canonical local master storage; set `false` globally or for a media type to opt out. See [media optimization](../packages/contfu/docs/media-optimization.md#canonical-media-masters). |
-| `transformMedia`        | —                        | Sync-time media conversion rules (format constraints, include/exclude filters).                                                                                                       |
-| `mediaVariants`         | —                        | Named variant presets for on-demand serving and optional pre-generation.                                                                                                              |
-| `localFiles`            | `true`                   | Download remote files into your storage.                                                                                                                                              |
-| `cacheOptimizedFiles`   | `true`                   | Cache optimized variants in the database.                                                                                                                                             |
-| `mediaQueueConcurrency` | `2`                      | Concurrent media download/processing jobs.                                                                                                                                            |
-| `i18n`                  | —                        | App-level locale defaults ([Localization](./i18n.md#embedded-runtime)).                                                                                                               |
+| Option                  | Default                  | Description                                                                                                                                 |
+| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                   | `process.env.CONTFU_KEY` | Contfu auth key.                                                                                                                            |
+| `offline`               | `false`                  | Suppress background sync while keeping local queries and file serving active. See [Offline replicas](./offline-replicas.md).                |
+| `database`              | default SQLite client    | Explicit SQLite client from `createDatabaseClient(path, { readonly? })`.                                                                    |
+| `filesBasePath`         | `"/files"`               | Base URL prefix for resolved local file URLs.                                                                                               |
+| `fileStore`             | database-backed          | Where downloaded files are stored ([below](#file--media-storage)).                                                                          |
+| `mediaOptimizer`        | —                        | Media processing implementation.                                                                                                            |
+| `mediaMaster`           | enabled                  | Canonical local master storage (AVIF image, H.264/AAC MP4 video, Opus audio by default); set `false` globally or per media type to opt out. |
+| `transformMedia`        | —                        | Sync-time media conversion rules (format constraints, include/exclude filters).                                                             |
+| `mediaVariants`         | —                        | Named variant presets for on-demand serving and optional pre-generation.                                                                    |
+| `localFiles`            | `true`                   | Download remote files into your storage.                                                                                                    |
+| `cacheOptimizedFiles`   | `true`                   | Cache optimized variants in the database.                                                                                                   |
+| `mediaQueueConcurrency` | `2`                      | Concurrent media download/processing jobs.                                                                                                  |
+| `i18n`                  | —                        | App-level locale defaults ([Localization](./i18n.md#embedded-runtime)).                                                                     |
 
 ### Platform builds
 
@@ -182,9 +188,9 @@ for await (const event of connect()) {
 
 `connect()` yields events with numeric `EventType` values from `@contfu/core`, including
 `ITEM_CHANGED`, `ITEM_DELETED`, `COLLECTION_SCHEMA`, `COLLECTION_RENAMED`,
-`COLLECTION_REMOVED`, `STREAM_CONNECTED`, `STREAM_DISCONNECTED`, `SNAPSHOT_START`, and
-`SNAPSHOT_END`. It auto-reconnects; tune it with
-`{ reconnect, initialReconnectDelay, maxReconnectDelay, connectionEvents }`.
+`COLLECTION_REMOVED`, `SNAPSHOT_START`, and `SNAPSHOT_END` (plus `STREAM_CONNECTED` and
+`STREAM_DISCONNECTED` when `connectionEvents: true` is passed). It auto-reconnects; tune it with
+`{ key, reconnect, initialReconnectDelay, maxReconnectDelay, connectionEvents, commandResults }`.
 
 ### Sync acceptance and media repair
 

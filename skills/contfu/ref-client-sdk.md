@@ -36,13 +36,14 @@ CONTFU_KEY=<your-client-api-key>
 
 The API key comes from creating an app integration (see `ref-project-setup.md` step 2). `contfu setup` writes this automatically when `--env-file` is passed.
 
-When using `@contfu/client` (HTTP mode), also add the URL of the user's `@contfu/server` instance:
+When using `@contfu/client` (HTTP mode), configure `CONTFU_KEY` on your `@contfu/server` instance, and give the app the server's URL (plus optional `CONTFU_BASIC_AUTH` if Basic Auth is enabled on the server):
 
 ```
 CONTFU_SERVER_URL=<user-provided server URL>
+# CONTFU_BASIC_AUTH=user:password   # only if the server enables basic auth
 ```
 
-This is not needed for `@contfu/contfu` (local sync mode).
+This is not needed for `@contfu/contfu` (local sync mode), which uses `CONTFU_KEY` directly.
 
 ## HTTP query client
 
@@ -51,36 +52,40 @@ For querying content from any environment (browser, server, edge):
 ```typescript
 import { contfuClient } from "@contfu/client";
 
-const contfu = contfuClient(process.env.CONTFU_SERVER_URL!, process.env.CONTFU_KEY!);
+const cq = contfuClient(
+  process.env.CONTFU_SERVER_URL!,
+  undefined,
+  process.env.CONTFU_BASIC_AUTH ? { basicAuth: process.env.CONTFU_BASIC_AUTH } : {},
+);
 
-// Query items from a collection
-const posts = await contfu.items.query({
-  collection: "blog-posts",
+// Query items from a collection (returns a QueryResultArray with pagination meta)
+const posts = await cq("blogPosts", {
   limit: 10,
   sort: "-$changedAt",
 });
-
-// Count items
-const total = await contfu.items.count({
-  collection: "blog-posts",
-});
+const total = posts.meta.total;
 ```
+
+Never pass `CONTFU_KEY` to `contfuClient()` — `CONTFU_KEY` is the sync key for `@contfu/server` / `@contfu/contfu`, not an HTTP query Bearer token.
 
 If the repo uses a local Contfu database instead of HTTP, instantiate the local typed client from `@contfu/contfu` instead of `@contfu/client`.
 
 ### Query options
 
-| Option       | Description                                                                                                                     |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `collection` | Collection name (slug)                                                                                                          |
-| `filter`     | Filter expression using helpers: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `contains`, `and`, `or`, `linksTo`, `linkedFrom` |
-| `sort`       | Comma-separated fields, prefix `-` for desc (e.g., `-$changedAt,title`)                                                         |
-| `limit`      | Max items to return                                                                                                             |
-| `offset`     | Skip N items (pagination)                                                                                                       |
-| `fields`     | Comma-separated field names to include                                                                                          |
-| `include`    | Include related data (`assets`, `links`)                                                                                        |
-| `with`       | Nested relationship queries                                                                                                     |
-| `flat`       | Flatten nested properties                                                                                                       |
+| Option                | Description                                                                                                                                |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `collection`          | Collection name (slug)                                                                                                                     |
+| `filter`              | Filter expression using helpers: `eq`, `ne`, `gt`, `gte`, `lt`, `lte`, `like`, `notLike`, `contains`, `and`, `or`, `linksTo`, `linkedFrom` |
+| `sort`                | Comma-separated fields, prefix `-` for desc (e.g., `-$changedAt,title`)                                                                    |
+| `limit`               | Max items to return                                                                                                                        |
+| `offset`              | Skip N items (pagination)                                                                                                                  |
+| `fields`              | Field names to include                                                                                                                     |
+| `search`              | Title search shortcut                                                                                                                      |
+| `include`             | Include related data (`files`, `links`, `content`)                                                                                         |
+| `with`                | Nested relationship queries (`oneOf` / `all`)                                                                                              |
+| `flat`                | Flatten nested properties                                                                                                                  |
+| `locale` / `fallback` | Per-query localization overrides                                                                                                           |
+| `contentAs`           | Client-side rich-content formatting (`"object" \| "html" \| "markdown"`, `@contfu/client` only)                                            |
 
 ## Stream client (real-time sync)
 
@@ -88,19 +93,20 @@ For server-side apps that need live content updates:
 
 ```typescript
 import { connect } from "@contfu/connect";
+import { EventType } from "@contfu/core";
 
 for await (const event of connect({
   key: Buffer.from(process.env.CONTFU_KEY!, "base64url"),
-  integrationEvents: true,
+  connectionEvents: true,
 })) {
   switch (event.type) {
-    case "item-changed":
+    case EventType.ITEM_CHANGED:
       console.log("Updated:", event.item);
       break;
-    case "item-deleted":
-      console.log("Deleted:", event.ref);
+    case EventType.ITEM_DELETED:
+      console.log("Deleted:", event.item);
       break;
-    case "stream-connected":
+    case EventType.STREAM_CONNECTED:
       console.log("Connected to sync stream");
       break;
   }
@@ -127,18 +133,19 @@ contfu integrations types <id> > src/types/contfu.ts
 
 Prefer integration-wide types for app integrations so the client can query every collection the app integration can see. Re-run generation before writing or updating query code if collections or mappings changed.
 
-Set up the query builder once in a central module, and populate its generic with the generated `Collections` type. Import that shared query builder wherever content is fetched.
+Set up the query builder once in a central module, and populate its generic with the generated `ContfuCollections` type. Import that shared query builder wherever content is fetched.
 
 For an HTTP-backed app:
 
 ```typescript
 // src/lib/server/contfu.ts
 import { contfuClient } from "@contfu/client";
-import type { Collections } from "./types/contfu";
+import type { ContfuCollections } from "./types/contfu";
 
-export const cq = contfuClient<Collections>(
+export const cq = contfuClient<ContfuCollections>(
   process.env.CONTFU_SERVER_URL!,
-  process.env.CONTFU_KEY!,
+  undefined,
+  process.env.CONTFU_BASIC_AUTH ? { basicAuth: process.env.CONTFU_BASIC_AUTH } : {},
 );
 ```
 
@@ -147,9 +154,9 @@ For local database access:
 ```typescript
 // src/lib/server/contfu.ts
 import { contfu } from "@contfu/contfu";
-import type { Collections } from "./types/contfu";
+import type { ContfuCollections } from "./types/contfu";
 
-const { query: cq, events } = contfu<Collections>();
+const { query: cq, events } = contfu<ContfuCollections>();
 export { cq, events };
 ```
 
@@ -167,7 +174,7 @@ When setup is happening inside an existing app, do not stop after package instal
 
 1. Search the repo for mock arrays, placeholder fixtures, static demo cards, or temporary loaders that represent content now available in Contfu.
 2. Trace where those values enter the UI.
-3. Generate or refresh Contfu `Collections` types with the CLI.
+3. Generate or refresh Contfu `ContfuCollections` types with the CLI.
 4. Create or update the central typed Contfu query-builder module in the project's normal server/data layer.
 5. Replace the placeholder path with real queries by importing that shared module where needed.
 6. Delete the obsolete mock data and unused imports.

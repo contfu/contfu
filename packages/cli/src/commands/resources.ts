@@ -926,14 +926,23 @@ export async function create(
           console.error("Missing required flag: --name");
           process.exit(1);
         }
+        if (values.type !== undefined && values.type.toLowerCase() !== "app") {
+          throw new Error(`--generate-key requires --type app`);
+        }
+        if (jsonData !== undefined) {
+          throw new Error(`--generate-key does not support --data; use --name and --i18n-* flags`);
+        }
+        const body: CreateIntegrationBody = { name, type: IntegrationType.APP };
+        applyIntegrationI18n(body, values);
         if (options.dryRun) {
           printDryRun("create app integration and write CONTFU_KEY", {
             name,
+            ...(body.i18n ? { i18n: body.i18n } : {}),
             envFile: envFile ?? ".env",
           });
           return;
         }
-        const result = await client.createAppIntegration(name);
+        const result = await client.createAppIntegration(name, { i18n: body.i18n });
         printJson(result);
         const selectedEnvFile = envFile ?? ".env";
         writeEnvKey(selectedEnvFile, result.apiKey);

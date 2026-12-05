@@ -36,6 +36,10 @@
   });
 </script>
 
+<svelte:head>
+  <title>{collection.name} - Contfu Local Store</title>
+</svelte:head>
+
 <div class="page-shell space-y-6 p-6">
   <div class="flex items-center justify-between">
     <h1 class="text-lg"><span class="text-primary">$</span> contfu collections get {collection.name}</h1>

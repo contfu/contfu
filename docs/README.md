@@ -2,10 +2,10 @@
 
 Contfu (_content funnel_) lets application and web developers consume content from
 multiple CMS services through clear runtime boundaries. You connect your content
-sources once in the managed Contfu, model how that content should flow into
+sources once in Contfu, model how that content should flow into
 your application's collections, and query the result through a single typed client —
-regardless of whether the content originally came from Contentful, Sanity, Strapi, or
-WordPress.
+regardless of whether the content originally came from Notion, Contentful, Sanity, Strapi,
+WordPress, or Web sources.
 
 ## Start here
 
@@ -15,6 +15,8 @@ WordPress.
   docs (Contfu, runtime, Collection, Flow, …).
 - **[Getting started](./getting-started.md)** — a full end-to-end walkthrough: connect a
   source, model a collection, wire a flow, and query it from an app.
+- **[Beta starter example](../examples/beta-starter/README.md)** — a minimal 5-minute
+  quickstart using `@contfu/contfu` and `@contfu/cli`.
 
 ## Configure your content
 
@@ -45,7 +47,9 @@ How content reaches your application at runtime.
 
 - **[Deployment](./deployment.md)** — the self-hosted Server (Docker / Node / Bun), the
   embedded Contfu runtime, sync acceptance/repair, and file/media storage options.
+- **[Offline replicas](./offline-replicas.md)** — read-only SQLite replicas and the single-consumer sync constraint.
 - **[CLI reference](./cli.md)** — manage every resource from the terminal.
+- **[Release notes](./release-notes.md)** — user-facing changes and migration notes.
 
 ---
 

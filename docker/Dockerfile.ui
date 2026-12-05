@@ -5,15 +5,21 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 FROM base AS build
 COPY . .
 COPY scripts/retry-timeout.sh scripts/
-RUN --mount=type=cache,target=/root/.bun/install/cache ./scripts/retry-timeout.sh --timeout 60 --retries 3 -- bun install --frozen-lockfile --ignore-scripts
+# Optional secret for private @shared/* packages; never stored in a layer.
+RUN --mount=type=cache,target=/root/.bun/install/cache --mount=type=secret,id=npm_token \
+    if [ -s /run/secrets/npm_token ]; then printf '//npm.sven-rogge.com/:_authToken=%s\n' "$(cat /run/secrets/npm_token)" > ~/.npmrc; fi && \
+    ./scripts/retry-timeout.sh --timeout 60 --retries 3 -- bun install --frozen-lockfile --ignore-scripts && \
+    rm -f ~/.npmrc
 RUN bun run -F '@contfu/ui' build
 
 FROM base AS deps
 WORKDIR /app
 COPY . .
 COPY scripts/retry-timeout.sh scripts/
-RUN --mount=type=cache,target=/root/.bun/install/cache \
-  ./scripts/retry-timeout.sh --timeout 60 --retries 3 -- bun install --frozen-lockfile --ignore-scripts --production --linker=hoisted
+RUN --mount=type=cache,target=/root/.bun/install/cache --mount=type=secret,id=npm_token \
+    if [ -s /run/secrets/npm_token ]; then printf '//npm.sven-rogge.com/:_authToken=%s\n' "$(cat /run/secrets/npm_token)" > ~/.npmrc; fi && \
+    ./scripts/retry-timeout.sh --timeout 60 --retries 3 -- bun install --frozen-lockfile --ignore-scripts --production --linker=hoisted && \
+    rm -f ~/.npmrc
 
 FROM base AS app
 WORKDIR /app

@@ -5,6 +5,8 @@ Contfu allows one active sync consumer per application integration. Another conn
 Replicate the consumer database yourself, or let multiple application instances query one `@contfu/server`. Do not run independent syncing runtimes with the same application key.
 
 ```ts
+import { contfu, createDatabaseClient } from "@contfu/contfu";
+
 const runtime = contfu({ offline: true });
 const articles = await runtime.query("articles");
 ```
@@ -24,4 +26,4 @@ Alternatively, open a database explicitly with `createDatabaseClient(path, { rea
 
 The writer can select rollback journaling using `CONTFU_DATABASE_JOURNAL_MODE=delete`; the default is WAL. Use the journal mode required by your replication setup. Keep exactly one writer, and arrange for the replicas to wait for the initialized database before starting. Database replication and writer failover are the deploying application's responsibility.
 
-When deploying Contfu behind a reverse proxy, allow long-lived responses on `/api/sync` and `/api/live`. Disable total request and backend response deadlines for those routes; otherwise the proxy can terminate a healthy stream despite its heartbeats.
+When deploying `@contfu/server` behind a reverse proxy, allow long-lived responses on `/api/live`. Disable total request and backend response deadlines for that route; otherwise the proxy can terminate a healthy stream despite its heartbeats.

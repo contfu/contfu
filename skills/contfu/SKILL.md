@@ -34,16 +34,16 @@ If `authenticated` is `false`, guide the user to run `contfu login` first. Do no
 
 ### Step 2 — Present the situation
 
-Parse the agent response and build a short, readable summary. Integration type labels are in the `typeLabel` field (e.g., "notion", "app", "strapi"). Key distinctions:
+Parse the agent response and build a short, readable summary. Compact `-a` output exposes the integration type in `type` (`typeLabel` is only included with `--full`):
 
-- **Source integrations** (`typeLabel`: notion, strapi, contentful, web) — CMS data sources
-- **App integrations** (`typeLabel`: app) — the user's app consuming content
+- **Source integrations** (`type`: `notion`, `strapi`, `contentful`, `wordpress`, `sanity`, `web`) — content data sources
+- **Target integrations** (`type`: `app`, `webhook`) — the user's app or outbound webhook consuming content
 
 Present what exists and what's missing. Examples:
 
 > **Your Contfu setup:**
 >
-> - Notion integration: "My Workspace" (id: 3)
+> - Notion integration: "My Workspace" (`id: int_...`)
 > - 3 collections: Blog Posts, Authors, Projects
 > - Blog Posts has a flow from Notion, but Authors and Projects are unwired
 > - No app integration for this project yet
@@ -54,7 +54,7 @@ Present what exists and what's missing. Examples:
 >
 > - No integrations yet
 >
-> Let's connect your CMS first. Are you using Notion, or something else?
+> Let's connect a supported source first. Are you using Notion, Strapi, Contentful, WordPress, Sanity, or a Web source?
 
 ### Step 3 — Suggest and guide
 
@@ -69,14 +69,14 @@ This returns compact available source collections (Notion databases, Strapi cont
 When the user confirms which source collections should be wired into Contfu, add them directly from the CLI:
 
 ```bash
-contfu integrations add <integration-id> --refs <comma-separated-refs>
+contfu integrations add <integration-id> --refs '<ref-1>' --refs '<ref-2>'
 # or
 contfu integrations scan <integration-id> --select
 ```
 
-Use `--all` only when the intent is clear and every scanned collection should be added.
+Use `--all` only when the intent is clear and every scanned collection should be added. Always repeat `--refs '<ref>'` per ref (refs are opaque values and commas are preserved, not split).
 
-After collections are added, numeric Contfu source collection IDs are available via `contfu integrations get <id>` and `contfu collections list -a`. Use those numeric IDs (not the upstream UUID refs) as `--source-id` when creating flows.
+After collections are added, stable Contfu source collection IDs are available via `contfu integrations get <id>` and `contfu collections list -a`. Use those collection IDs (not the upstream refs) as `--source-id` when creating flows.
 
 CLI users may reference workspaces, integrations, and collections by exact name in commands that take those refs. Agents should still prefer IDs captured from CLI/API output because IDs are stable and avoid ambiguous-name failures. Use names only when the user supplied them or an ID is not available yet.
 
@@ -108,7 +108,7 @@ Rules for this step:
 - `@contfu/client` is useless on its own. `contfu.com` is the control plane and does **not** serve the query API; app integrations have `url: null` by design. Installing `@contfu/client` without a Server already running leaves the app unable to read anything, and the failure appears late, as a 404 returning the marketing SPA's HTML.
 - If the user has no Contfu Server and no plan to run one, `@contfu/contfu` is the answer.
 - Generate types with `contfu integrations types <app-integration-id>` for the whole app integration. Use `contfu collections types <collection-id>` only when the integration is intentionally scoped to a single collection.
-- Save generated types into the project and use the resulting `Collections` type as the generic on the central Contfu query builder.
+- Save generated types into the project and use the resulting `ContfuCollections` type as the generic on the central Contfu query builder.
 - Put Contfu query builder in one shared server/data module. Do not create separate client instances in each route, page, or component.
 - Import that shared query builder into loaders, server modules, repositories, or other content-fetching code paths that need it.
 - Reuse existing server-side loaders, data utilities, or repository modules. Do not scatter Contfu calls directly across presentational components unless the project already works that way.
@@ -126,63 +126,48 @@ Core modeling rules:
 - An **item** has `id`, upstream `ref`, `collection`, `createdAt`, `changedAt`, structured `props`, and optional rich `content` blocks.
 - Use properties for metadata, taxonomy, references, settings, media URLs, and queryable fields.
 - Use content blocks for long-form rich text, headings, lists, code, callouts, media embeds, tables, and nested prose.
-- Model relationships as `Buffer[]` references, including single-item relation arrays.
+- Model relationships using `PropertyType.REF` or `PropertyType.REFS` (`@contfu/core`).
 - Prefer explicit, stable fields such as `slug`, `publishedAt`, `order`, and relation refs when the app will query or route by them.
 
-Property schema shape:
+Property schema shape (`@contfu/core`):
 
 ```typescript
-interface CollectionSchema {
-  properties: {
-    [key: string]: {
-      type: "string" | "number" | "boolean" | "string[]" | "number[]" | "ref[]";
-      required?: boolean;
-    };
-  };
-}
+import { PropertyType, type CollectionSchema } from "@contfu/core";
+
+const schema: CollectionSchema = {
+  title: PropertyType.STRING,
+  views: PropertyType.NUMBER | PropertyType.OPTIONAL,
+  tags: PropertyType.STRINGS,
+  heroImage: PropertyType.FILE,
+  relatedPosts: PropertyType.REFS,
+  status: [PropertyType.ENUM, ["draft", "published"]],
+};
 ```
 
 Migration checklist:
 
 1. Inventory upstream content types/databases.
-2. Map CMS fields to Contfu property types.
+2. Map CMS fields to Contfu `PropertyType` kinds.
 3. Decide which rich fields belong in `content` blocks.
-4. Model references and self-references as `ref[]`.
+4. Model references and self-references as `REF` or `REFS`.
 5. Decide how media URLs are stored.
 6. Confirm sync capabilities needed for updates/deletes.
 
 ### Step 6 — Develop or debug service-side CMS integration support
 
-Use this mode when the user asks to add support for a new CMS platform or fix service sync behavior in Contfu codebase.
+Use this mode when the user asks to add support for a new CMS platform or fix service sync behavior in the Contfu codebase.
 
-All service integrations implement the contract in `packages/service/integrations/src/`:
-
-```typescript
-interface Integration<T extends IntegrationFetchOpts = IntegrationFetchOpts> {
-  type: IntegrationType;
-  syncCapabilities?: IntegrationSyncCapability[];
-
-  buildFetchOpts(config: IntegrationFetchConfig): T;
-  fetchFull?(opts: T): AsyncGenerator<Item>;
-  fetchIncremental?(opts: T & { since: number }): AsyncGenerator<Item>;
-  getCollectionSchema(opts: T): Promise<CollectionSchema>;
-}
-```
+All service integrations implement the `Integration` contract in `packages/service/integrations/src/integration.ts`, declaring `type`, capability handlers (`push`, `iPull`, `fPull`, `receive`, `fileReceive`), `getCollectionSchema`, and `fetch` while normalizing rich text into `Block` tuples from `@contfu/core`.
 
 Implementation sequence:
 
 1. Create `packages/service/integrations/src/{cms-name}/`.
 2. Define CMS-specific fetch options extending `IntegrationFetchOpts`.
-3. Declare sync capabilities using `IntegrationSyncMethod.PUSH`, `IPULL`, or `FPULL`.
-4. Implement full and/or incremental fetch as async generators; yield `Item` objects sorted by `createdAt` ascending.
-5. Implement `getCollectionSchema()` when the service exposes schema information.
-6. Transform service rich content into Contfu `ContentBlock` values from `@contfu/core`.
-7. Export the integration from its local `index.ts` and register it in `integrations.ts`.
-8. Add focused `*.spec.ts` coverage for pagination, block transformation, errors, and pull cursors.
-
-Reference implementations:
-
-- `references/notion-integration.md` — Notion service integration structure and implementation notes.
+3. Implement `fPull`, `iPull`, `push`, and/or `receive` according to `packages/service/integrations/src/integration.ts`.
+4. Implement `getCollectionSchema()` when the service exposes schema information.
+5. Transform service rich content into Contfu `Block` values from `@contfu/core`.
+6. Export the integration from its local `index.ts` and register it in `packages/service/integrations/src/integrations.ts`.
+7. Add focused `*.spec.ts` coverage for pagination, block transformation, errors, and pull cursors.
 
 Run targeted tests with:
 
@@ -220,22 +205,21 @@ When adding another collection to an existing integration, prefer this sequence:
 
 When you reach a specific workflow, read only the relevant reference doc (same directory as this file). Do not bulk-load all references.
 
-| Workflow                                 | File                               |
-| ---------------------------------------- | ---------------------------------- |
-| Connecting a CMS source                  | `ref-connect-source.md`            |
-| Creating collections & flows             | `ref-collections-flows.md`         |
-| Client SDK, types, querying              | `ref-client-sdk.md`                |
-| Managing or extending an existing setup  | `ref-maintenance.md`               |
-| Service-side CMS integration development | `references/notion-integration.md` |
-| CLI command help                         | `ref-cli-reference.md`             |
-| Full end-to-end walkthrough              | `ref-project-setup.md`             |
+| Workflow                                | File                       |
+| --------------------------------------- | -------------------------- |
+| Connecting a CMS source                 | `ref-connect-source.md`    |
+| Creating collections & flows            | `ref-collections-flows.md` |
+| Client SDK, types, querying             | `ref-client-sdk.md`        |
+| Managing or extending an existing setup | `ref-maintenance.md`       |
+| CLI command help                        | `ref-cli-reference.md`     |
+| Full end-to-end walkthrough             | `ref-project-setup.md`     |
 
 Reference loading rules:
 
 - For full onboarding, start with `ref-project-setup.md`, then load `ref-connect-source.md`, `ref-collections-flows.md`, or `ref-client-sdk.md` only when you reach that step.
 - For resource-only changes, prefer `ref-maintenance.md` and `ref-collections-flows.md`.
 - For app-code changes, prefer `ref-client-sdk.md`.
-- For service-side CMS service work, use the inline integration-development section first, then load `references/notion-integration.md` only if a concrete implementation example is needed.
+- For service-side CMS service work, inspect `packages/service/integrations/src/integration.ts` and an existing adapter such as `packages/service/integrations/src/notion/`.
 - Load `ref-cli-reference.md` only when command details are missing or you need exact flag behavior.
 
 ## Interaction style

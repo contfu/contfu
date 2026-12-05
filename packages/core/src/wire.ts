@@ -3,7 +3,7 @@ import { ClientEventType, EventType } from "./events";
 import { defineEnum, type EnumValue } from "./enums";
 import type { EffectiveCollectionI18nConfig } from "./i18n";
 import { isObjectEqual } from "./objects";
-import type { CollectionSchema, RefTargets } from "./schemas";
+import type { CollectionSchema, RefTargets, ComponentSchema } from "./schemas";
 import { sameItemIdentity, type ItemIdentity } from "./item-identity";
 
 /**
@@ -13,10 +13,10 @@ import { sameItemIdentity, type ItemIdentity } from "./item-identity";
  * unchanged. Binary values are represented as unpadded base64url strings.
  *
  * Format: [type, ...payload] where:
- * - PING: [0] (keep-alive)
+ * - PING: [0, applicationIdentity?] (keep-alive/authenticated prelude; no data ACK)
  * - SNAPSHOT_START: [1]
  * - SNAPSHOT_END: [2]
- * - COLLECTION_SCHEMA: [10, collectionName, displayName, schema, i18n?, schemaHash?, index?, refTargets?] (EventType.COLLECTION_SCHEMA)
+ * - COLLECTION_SCHEMA: [10, collectionName, displayName, schema, i18n?, schemaHash?, index?, refTargets?, components?, catalogVersion?] (EventType.COLLECTION_SCHEMA)
  * - COLLECTION_RENAMED: [11, oldName, newName, newDisplayName, index] (EventType.COLLECTION_RENAMED)
  * - COLLECTION_REMOVED: [12, collectionName, index] (EventType.COLLECTION_REMOVED)
  * - ITEM_CHANGED: [30, wireItem, index] (EventType.ITEM_CHANGED)
@@ -30,7 +30,45 @@ export type WireItemEvent =
   | [typeof EventType.ITEM_CHANGED, WireItemPatch, number]
   | [typeof EventType.ITEM_DELETED, ItemIdentity, number];
 
-/** Schema event: sends collection schema to consumers. */
+/** Schema event: sends collection schema to consumers.
+ * Append-only component metadata is a replacement catalog: [] clears it;
+ * omission from an older publisher leaves already observed definitions intact.
+ */
+export type ApplicationCatalogIdentity = { namespace: string; epoch: string };
+export function isApplicationCatalogIdentity(value: unknown): value is ApplicationCatalogIdentity {
+  if (!value || typeof value !== "object") return false;
+  const v = value as ApplicationCatalogIdentity;
+  return (
+    typeof v.namespace === "string" &&
+    v.namespace.length > 0 &&
+    v.namespace.length <= 128 &&
+    typeof v.epoch === "string" &&
+    v.epoch.length > 0 &&
+    v.epoch.length <= 128
+  );
+}
+export type ComponentCatalogVersion = ApplicationCatalogIdentity & { revision: number };
+export function isComponentCatalogVersion(value: unknown): value is ComponentCatalogVersion {
+  if (!value || typeof value !== "object") return false;
+  const v = value as ComponentCatalogVersion;
+  return (
+    typeof v.namespace === "string" &&
+    v.namespace.length > 0 &&
+    v.namespace.length <= 128 &&
+    typeof v.epoch === "string" &&
+    v.epoch.length > 0 &&
+    v.epoch.length <= 128 &&
+    Number.isSafeInteger(v.revision) &&
+    v.revision > 0
+  );
+}
+export type WireComponentCatalogEvent = [
+  typeof EventType.COMPONENT_CATALOG,
+  ComponentCatalogVersion,
+  ComponentSchema[],
+  number?,
+];
+
 export type WireSchemaEvent =
   | [typeof EventType.COLLECTION_SCHEMA, string, string, CollectionSchema]
   | [
@@ -57,6 +95,8 @@ export type WireSchemaEvent =
       string,
       number,
       RefTargets?,
+      ComponentSchema[]?,
+      ComponentCatalogVersion?,
     ];
 
 /** Collection renamed event: notifies consumers of a collection name change. */
@@ -106,12 +146,13 @@ export type WireLeaseResponse = [
 ];
 
 export type WireEvent =
-  | [typeof EventType.PING]
+  | [typeof EventType.PING, ApplicationCatalogIdentity?]
   | WireLeaseResponse
   | WireItemEvent
   | WireSchemaEvent
   | WireCollectionRenamedEvent
   | WireCollectionRemovedEvent
+  | WireComponentCatalogEvent
   | [typeof EventType.SNAPSHOT_START, collections?: string[]]
   | [typeof EventType.SNAPSHOT_END]
   | WireCommandResult;

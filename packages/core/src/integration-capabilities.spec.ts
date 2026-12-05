@@ -120,7 +120,7 @@ describe("integration capabilities", () => {
       IntegrationAvailability.UNRELEASED,
     );
     expect(IntegrationTypeAvailability[IntegrationType.GITHUB]).toBe(
-      IntegrationAvailability.IMPLEMENTED,
+      IntegrationAvailability.UNRELEASED,
     );
     expect(IntegrationTypeAvailability[IntegrationType.STORYBLOK]).toBe(
       IntegrationAvailability.PLANNED,

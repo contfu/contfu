@@ -21,7 +21,7 @@ You need the **source** and **target** collection IDs. Source collections must b
 IDs:
 
 ```bash
-contfu collections list -f json     # find both numeric IDs
+contfu collections list -f json     # find both collection IDs
 contfu flows create --source-id <source-collection-id> --target-id <target-collection-id>
 ```
 

@@ -8,9 +8,9 @@ Collections are named content buckets that hold synced items. Each collection ha
 
 ```bash
 contfu collections create --display-name "Blog Posts"
-# Optional: --name blog-posts (auto-derived if omitted)
-# Optional: --integration-id <client-id> (associate with a app integration)
-# Optional: --include-ref (include source reference IDs in synced items)
+# Optional: --name blogPosts (auto-derived if omitted)
+# Optional: --integration-id <app-integration-id> (associate with an app integration)
+# Optional: --no-content (omit rich content blocks if only using props)
 ```
 
 When operating in a project/client context, always pass `--integration-id <client-id>` so the collection is associated with the client. The client ID comes from the integration created in the setup step.
@@ -46,7 +46,7 @@ Source collections must be imported before they have IDs. Scan and add them via 
 
 ```bash
 contfu integrations scan <cms-integration-id> -a       # list available source collections
-contfu integrations add <cms-integration-id> --all     # import all, or --refs <refs> for specific ones
+contfu integrations add <cms-integration-id> --all     # import all, or repeat --refs '<ref>' for specific ones
 ```
 
 After import, collection IDs are available:
@@ -65,8 +65,7 @@ contfu flows create --source-id <source-collection-id> --target-id <target-colle
 
 Options:
 
-- `--include-ref` / `--no-include-ref` — whether to include source reference data
-- `-d, --data <json>` — raw JSON body for advanced configuration
+- `-d, --data <json>` — raw JSON body for advanced configuration (mappings and filters). Contfu records the source collection's schema automatically when the flow is created; you do not need to pass a `schema` field.
 
 ### List & inspect
 
@@ -80,19 +79,6 @@ contfu flows get <id>
 ```bash
 contfu flows delete <id>
 ```
-
-## Flow schema
-
-The flow's `schema` field stores the **source collection's schema** at the time the flow was created. The UI uses this to populate the source property dropdown in the mapping editor.
-
-**Important**: When creating flows via the CLI or API, the `schema` must be set explicitly or the UI mapping editor will show empty dropdowns. Until this is fixed on the backend, always pass the source schema when creating flows programmatically:
-
-```bash
-contfu flows create --source-id <src> --target-id <tgt> \
-  -d '{"schema":{"title":"string","body":"richtext"}}'
-```
-
-The schema value should match the source collection's schema (inspect with `contfu collections get <source-id>`).
 
 ## Common patterns
 

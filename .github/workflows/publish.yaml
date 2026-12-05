@@ -68,7 +68,6 @@ jobs:
           packages/service/core/package.json|@contfu/svc-core
           packages/service/api/package.json|@contfu/svc-api
           packages/cli/package.json|@contfu/cli
-          packages/ui/package.json|@contfu/ui
           packages/react/package.json|@contfu/react
           packages/vue/package.json|@contfu/vue
           packages/angular/package.json|@contfu/angular
@@ -167,7 +166,6 @@ jobs:
           publish_package '@contfu/svc-core' './packages/service/core'
           publish_package '@contfu/svc-api' './packages/service/api'
           publish_package '@contfu/cli' './packages/cli'
-          publish_package '@contfu/ui' './packages/ui'
           publish_package '@contfu/react' './packages/react'
           publish_package '@contfu/vue' './packages/vue'
           publish_package '@contfu/angular' './packages/angular'

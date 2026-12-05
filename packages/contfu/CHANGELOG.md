@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.14] - 2026-12-05
+
+### Added
+
+- Persist authenticated application identity independently of credentials and catalog payload availability; allow same-app key rotation and legacy store upgrades without resetting data.
+- Apply application component catalogs atomically through event 13 without advancing item cursors. Reject conflicting known identities before data application with separate-store remediation.
+
+### Changed
+
+- Prepare SDK package metadata for first release.
+- Update dependencies and adopt Drizzle RC5.
+
+### Fixed
+
+- Propagate native schema-only changes to application contracts.
+
 ## [0.3.13] - 2026-11-01
 
 ### Changed

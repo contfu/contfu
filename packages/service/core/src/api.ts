@@ -361,6 +361,10 @@ export interface UpdateIntegrationBody {
 }
 
 export interface CreateCollectionBody {
+  /** Web source URLs, separated by newlines (Web integrations only). */
+  ref?: string;
+  /** Optional Web schema document (same origin as the integration). */
+  options?: { schemaUrl?: string };
   displayName: string;
   name?: string;
   integrationId?: string | null;

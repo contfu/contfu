@@ -143,7 +143,10 @@ export interface ContfuApiClient {
   listIntegrations(): Promise<ApiIntegration[]>;
   getIntegration(id: string): Promise<ApiIntegration>;
   createIntegration(body: CreateIntegrationBody): Promise<ApiIntegration>;
-  createAppIntegration(name: string): Promise<CreateAppResult>;
+  createAppIntegration(
+    name: string,
+    options?: Pick<CreateIntegrationBody, "i18n">,
+  ): Promise<CreateAppResult>;
   regenerateAppKey(id: string): Promise<RegenerateKeyResult>;
   updateIntegration(id: string, body: UpdateIntegrationBody): Promise<ApiIntegration>;
   deleteIntegration(id: string): Promise<void>;
@@ -240,8 +243,8 @@ export function createApiClient(
     listIntegrations: () => req<ApiIntegration[]>("GET", "/api/v1/integrations"),
     getIntegration: (id) => req<ApiIntegration>("GET", `/api/v1/integrations/${id}`),
     createIntegration: (body) => req<ApiIntegration>("POST", "/api/v1/integrations", body),
-    createAppIntegration: (name) =>
-      req<CreateAppResult>("POST", "/api/v1/integrations/app", { name }),
+    createAppIntegration: (name, options) =>
+      req<CreateAppResult>("POST", "/api/v1/integrations/app", { name, i18n: options?.i18n }),
     regenerateAppKey: (id) =>
       req<RegenerateKeyResult>("POST", `/api/v1/integrations/${id}/regenerate-key`),
     updateIntegration: (id, body) =>

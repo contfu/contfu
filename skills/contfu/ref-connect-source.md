@@ -22,7 +22,7 @@ List available integration types:
 contfu integrations types
 ```
 
-This outputs type names like `notion`, `strapi`, `contentful`, `web`, `client`. Use the matching name in the deep link.
+This outputs type names like `notion`, `strapi`, `contentful`, `wordpress`, `sanity`, `web`, `app`, and `webhook`. Use the matching name in the deep link.
 
 ### 3. Create the integration via deep link
 
@@ -53,11 +53,11 @@ Without webhook management, Contfu falls back to polling the Content Lake, which
 
 Sanity needs three things, all obtained at <https://sanity.io/manage>:
 
-| Value           | Used for                                                                                                                                        |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Project ID      | `contfu integrations create --project-id`                                                                                                       |
-| Developer token | `--token`, and creating the webhook                                                                                                             |
-| Dataset name    | Defaults to `production`; not configurable via the CLI — `--dataset` is accepted and silently dropped, and `opts.dataset` is stripped on update |
+| Value           | Used for                                                                                                                           |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Project ID      | `contfu integrations create --project-id`                                                                                          |
+| Developer token | `--token`, and creating the webhook                                                                                                |
+| Dataset name    | Configure via `--scope <dataset>` / `--scopes <a,b>` (scopes map to Sanity datasets; defaults to accessible datasets when omitted) |
 
 The integration requires the token even when the dataset is publicly readable. Without it `contfu integrations scan` fails with a bare `500`, not a credentials error, so treat any 500 from `scan` as a missing-token symptom first.
 
@@ -100,7 +100,7 @@ The new integration should appear with its ID and name.
 
 ### 5. Discover collections
 
-After the integration is created, integrations scan available source collections:
+After the integration is created, scan its available source collections:
 
 ```bash
 contfu integrations scan <integration-id> -a

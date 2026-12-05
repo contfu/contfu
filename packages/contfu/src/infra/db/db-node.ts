@@ -10,9 +10,8 @@ import {
   runEmbeddedMigrations,
   type DrizzleMigrationExecutor,
 } from "./db-shared";
-import * as schema from "./schema";
 
-export type Database = NodeSQLiteDatabase<typeof schema, EmptyRelations>;
+export type Database = NodeSQLiteDatabase<EmptyRelations>;
 
 async function createNodeDatabaseClient(
   url: string,
@@ -29,7 +28,7 @@ async function createNodeDatabaseClient(
     client.exec(`PRAGMA journal_mode = ${options.journalMode === "delete" ? "DELETE" : "WAL"}`);
   }
 
-  const db = drizzle({ client, schema });
+  const db = drizzle({ client });
   if (!options.readonly)
     runEmbeddedMigrations(db as unknown as DrizzleMigrationExecutor, migrations);
   return db;

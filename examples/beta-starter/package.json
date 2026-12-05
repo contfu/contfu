@@ -1,0 +1,19 @@
+{
+  "name": "contfu-beta-starter",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run src/index.ts",
+    "watch": "bun run src/index.ts --watch",
+    "typecheck": "tsc --noEmit",
+    "build": "bun build src/index.ts --outdir dist --target bun"
+  },
+  "dependencies": {
+    "@contfu/contfu": "^0.3.13"
+  },
+  "devDependencies": {
+    "@contfu/cli": "^0.1.16",
+    "@types/bun": "^1.4.4",
+    "typescript": "^5.8.3"
+  }
+}

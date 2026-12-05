@@ -23,11 +23,11 @@ List the Service Integrations your workspace can connect:
 contfu integrations types
 ```
 
-Currently available types: `notion`, `strapi`, `contentful`, `wordpress`, `sanity`, `github`, and `web`.
+Currently supported types: `notion`, `strapi`, `contentful`, `wordpress`, `sanity`, and `web`,
+with more integrations to come.
 Services use these authentication styles:
 
 - **OAuth providers** (e.g. Notion) — authorization happens in a browser consent screen.
-- **GitHub App installations** — install the deployment-configured Contfu GitHub App with read-only Contents permission for selected repositories and enter its numeric installation ID.
 - **Token services** (e.g. Strapi, Contentful, Sanity, Web) — you paste an API token.
 - **Application-password services** (e.g. WordPress) — public content can be read anonymously, while preview/draft access uses a WordPress username and application password.
 
@@ -44,7 +44,6 @@ https://contfu.com/integrations/new?type=<type>
   screen, then grant Contfu access to the specific pages/databases.
 - `?type=strapi` (or `contentful`, `sanity`, `web`) — opens a pre-filled form; enter a name and API
   token.
-- `?type=github` — install the configured Contfu GitHub App with read-only Contents permission for the public and/or private repositories you select, then enter its numeric installation ID. Contfu stores the installation identity, not the short-lived access tokens it obtains from GitHub. GitHub Enterprise is not currently supported.
 - `?type=wordpress` — enter the public site URL; add a WordPress username and application password only when you enable non-published content.
 - `?type=app` — jumps to the application integration tab (see below).
 
@@ -72,6 +71,9 @@ For Web sources, `--url` is the base URL and `--token` is sent as a Bearer token
 token for public pages. A Web collection may also set the collection option `schemaUrl` to an
 explicit JSON Schema or OpenAPI 3 document URL (relative URLs are resolved against `--url`):
 `{"options":{"schemaUrl":"/schemas/article.json"}}`.
+Create Web collections with a newline-separated curated `ref` URL list through the
+[Web collection setup](./collections.md#create-a-curated-web-source-collection) in the UI or CLI/API;
+Web integrations do not support scan/add.
 The schema URL must be HTTP(S) and same-origin; Contfu does not probe well-known paths. The
 supported subset maps object properties, required/nullable fields, primitive formats, arrays,
 and string enums. For OpenAPI, Contfu uses the GET response for the path matching the first
@@ -81,42 +83,25 @@ unsupported, or non-matching documents silently retain the generic Web schema. W
 integrations are pullable, so a later document change is picked up by the existing schema-sync
 workflow and follows its normal schema-change handling.
 
-### GitHub source
+### Contentful locale discovery and recovery
 
-Create a GitHub Service Integration in the web UI with `?type=github`. After creation, use the
-standard CLI workflow to discover and import repositories:
+Scanning Contentful reads native locales for each configured Scope. Adding scanned collections
+records those detected locales on the Service Integration before localized content is delivered.
+A model is localized only when it has an active localized field; the presence of native locales
+does not localize shared models. Explicit locale choices, aliases and custom active-locale
+selection are retained.
 
-```bash
-contfu integrations scan <integration-id>
-contfu integrations add <integration-id> --select
-# Or, in a non-interactive environment, import every authorized repository:
-contfu integrations add <integration-id> --all
-```
+For an existing connection whose localized collections report an empty effective locale list,
+run `contfu integrations scan <integration-id>` with a key that can write collections,
+or repeat `contfu integrations add <integration-id> --all`. Both record current native metadata,
+even when every collection is already added. A read-only scan returns the discovery without
+persisting it. Locale discovery failures leave the recorded metadata unchanged.
 
-Scanned refs are opaque values, including GitHub and WordPress JSON refs. Pass each exact ref
-as one quoted `--refs '<ref>'` argument; repeat `--refs` to select multiple collections. Commas
-are preserved, not separators. Use `--select` for an interactive picker.
-Scanning exposes each repository authorized for the GitHub App installation as a source
-collection rooted at the repository root. The repository's default branch is selected initially.
-For an imported collection, **Branch or ref scope** is the Contfu **Scope**; **Repository
-directory** optionally moves the collection root below the repository root; and the case-sensitive
-**include glob**, relative to that directory, refines membership. The include glob defaults to
-`**/*`. Changing the directory, Scope, or include glob reconciles collection membership.
-
-One matching file becomes one item. Supported document extensions are `.md`, `.markdown`,
-`.html`, `.htm`, `.json`, `.yaml`, and `.yml`. Markdown YAML frontmatter becomes item properties
-and the Markdown body becomes Contfu rich content. HTML becomes rich content. JSON and YAML must
-each contain one object, whose fields become item properties; arrays of records do not become
-multiple items. Contfu infers a proposed schema from the selected documents for you to confirm.
-After confirmation, Contfu maintains the collection schema rather than silently adopting later
-repository shape changes.
-
-GitHub push events accelerate reconciliation of the affected repository and Scope, while periodic
-and full polling remains authoritative and repairs missed pushes or deletions. Each synchronization
-reads current content from one fixed commit; it does not replay every intermediate commit. GitHub
-currently supports **Content Provide** only, not Content Receive. It does not infer draft,
-publication, or locale semantics from property names or directory layout: those values remain
-ordinary properties, so use existing Flow filters and localization configuration where needed.
+Scanning does not reset source state or replay content by itself. After confirming the source's
+effective locales, use the ordinary `contfu collections full-resync <app-collection-id> --wait`
+operation if previous deliveries were dropped, or let the next ordinary source replay deliver
+them. There is no need to edit storage, purge the consumer store, rotate keys or change explicit
+Application Integration locale settings.
 
 ### Web source pushes
 
@@ -175,11 +160,10 @@ A collection has at most one scope; `collection.scope` is the single source of t
 for fetching and identity, not a collection ref or an options override.
 Service-native concepts map onto scopes:
 
-| Service    | Scope is…       |
-| ---------- | --------------- |
-| Sanity     | a dataset       |
-| Contentful | an environment  |
-| GitHub     | a branch or ref |
+| Service    | Scope is…      |
+| ---------- | -------------- |
+| Sanity     | a dataset      |
+| Contentful | an environment |
 
 When no scopes are configured, the integration exposes the Service's default scopes, or
 all accessible scopes when the Service can enumerate them. Scopes also disambiguate two
@@ -189,13 +173,13 @@ service collections that share a native name within one integration.
 > service-native words (dataset, environment) are only useful for finding the setting
 > in that Service's own UI.
 
-Collection namespaces are not scopes: Strapi content-type UIDs, Directus collection names,
-and WordPress kind/restBase belong in the native key. Native keys exclude connection and
-scope and are unique within that pair.
+Collection namespaces are not scopes: Strapi content-type UIDs and WordPress kind/restBase
+belong in the native key. Native keys exclude connection and scope and are unique within that
+pair.
 
 Managed identity is uniformly `hash(type, connection, scope, native key)`. Connection means
-Sanity projectId, Contentful spaceId, GitHub account/owner ID, or Notion workspace ID;
-Strapi, Directus, WordPress, and Web use the Contfu integration ID. A workspace permits
+Sanity projectId, Contentful spaceId, or Notion workspace ID;
+Strapi, WordPress, and Web use the Contfu integration ID. A workspace permits
 at most one integration per native connection of the same service type. The same native
 document in two scopes has distinct managed IDs. Application collections remain name-based;
 optional, typed and filterable [`$scope`](./system-properties.md#source-scope) identifies
@@ -238,13 +222,12 @@ uses its bare entry ID; a localized target uses the selected locale. Missing tar
 default-locale metadata remains unresolved rather than guessing a locale or changing
 an existing identity. Rescan collections when localization metadata changes.
 
-Apply the service migration and restart the backend and sync workers after deployment.
 Existing source items need a pull to capture foreign provenance previously discarded
 by adapters. No cross-connection service-URL recognition is added.
 
 ### Service URLs as references
 
-GitHub, Sanity and Contentful recognize identity-verifiable HTTPS service links in
+Sanity and Contentful recognize identity-verifiable HTTPS service links in
 rich content and in properties declared as `REF` or `REFS`. Ordinary string
 properties are not rewritten. Recognized links use the same item identity as
 native references, including a scope qualifier when the destination is in another
@@ -252,12 +235,6 @@ scope.
 
 Supported forms:
 
-- GitHub: `https://github.com/<owner>/<repo>/blob/<ref>/<path>`. The repository
-  must belong to the connection's verified installation, and the path must have a
-  supported document extension. Branch and tag names are checked against repository
-  metadata, including names containing slashes; ambiguous ref/path splits remain
-  URLs. The equivalent `tree` route is recognized only when repository metadata
-  confirms that the path is a document file, not a directory.
 - Sanity: `https://<projectId>.api.sanity.io/<apiVersion>/data/doc/<dataset>/<documentId>`,
   with a date-versioned API path, the configured project and exactly one document
   ID. Draft IDs resolve to their published identity. Opaque Studio routes do not
@@ -293,9 +270,12 @@ produce redundant tombstones, while downstream targets receive delete delivery a
 hard-delete them. Strapi and Sanity integrations default to including drafts unless you disable that
 setting. Changing draft mode or source credentials resets accepted source state for connected
 collections and schedules a repair full pull so draft/published schemas and cursors do not mix.
-For Sanity, the repair does not rewrite an existing Studio-pushed schema; re-run the
-Studio schema push after changing `includeDrafts` so a published-only collection no
-longer retains `$draft`.
+For Sanity, `includeDrafts` reads the raw draft perspective (coalescing `drafts.*` onto
+published document IDs) and is **not** a named Sanity Content Release preview: Content Release
+version documents (`versions.<releaseId>.*`) are not supported and are ignored during pulls,
+webhooks, and schema sampling. Changing `includeDrafts` does not rewrite an existing
+Studio-pushed schema; re-run the Studio schema push after changing `includeDrafts` so a
+published-only collection no longer retains `$draft`.
 
 ### Planned publication
 
@@ -389,12 +369,25 @@ soft-deleted source state until WordPress stops returning it or it is restored.
 ### Webhook signing and Service diagnostics
 
 For Contentful and Sanity source webhooks, store the signing secret on the integration with
-`--webhook-secret` or the equivalent UI field. These routes verify the raw webhook body before
-parsing when a secret is configured. Their supported schemes include Contentful's
+`--webhook-secret` or the equivalent UI field. Contentful webhooks **require** a configured
+signing secret — unsigned Contentful deliveries or integrations without a stored secret return
+`401` (configure `--webhook-secret` / `webhookSecret` matching Contentful's signing secret before
+relying on push updates). Sanity verifies the raw webhook body before parsing when a secret is
+configured. Their supported schemes include Contentful's
 `x-contentful-signature`, `x-contentful-timestamp` and `x-contentful-signed-headers`,
 covering the method, normalized request path, declared headers and exact body. Contentful
 requests must arrive within 30 seconds of signing (with at most 30 seconds of future clock
 skew). Sanity uses its own webhook signature protocol.
+
+The destructive Contentful `ContentType.delete` path additionally requires an enrolled
+secret and verified coverage of `x-contentful-topic` in the declared signed headers.
+Do not assume a particular signed-header set from the topic alone: if that coverage
+is missing, deletion is refused. Non-destructive create/save/publish/unarchive events
+retain the existing optional-secret behavior. Automatic component removal currently
+requires a Management token permitted to read content-type metadata. A Delivery/Preview
+404 alone cannot authorize native model deletion: an unpublished replacement may be
+invisible. Without authoritative verification, Contfu retains the component with an
+actionable diagnostic; these events are not automatically replayed.
 
 In Contentful, Settings → Webhooks → Enable request verification generates a 64-character
 signing secret. Copy it privately and configure that same value through Contfu's
@@ -402,39 +395,19 @@ signing secret. Copy it privately and configure that same value through Contfu's
 webhook with the Contfu callback URL and desired topics/environment filters. This native
 setup does not send a verification-token POST or automatically enroll the generated secret;
 a synthetic token POST is not evidence of native webhook delivery.
-Notion instead uses deployment-global enrollment and signing credentials, as described below.
+Notion instead uses Contfu's shared OAuth webhook integration, as described below.
 
-Details for the first-party item-push senders, including `@contfu/strapi`, are in the
-[Contfu item push contract](./private/specs/contfu-item-push.md).
+First-party item-push senders (`@contfu/strapi`, WordPress Push, and `@contfu/webhook`) sign
+their JSON payloads with `X-Contfu-Signature: sha256=<hmac>` and a durable monotonic sequence
+number per integration.
 
 #### Notion source webhooks
 
-Customers connect Notion through the browser OAuth consent flow, grant access to the desired
+Connect Notion through the browser OAuth consent flow, grant access to the desired
 pages/databases, and [discover and import source collections](#discover-and-import-source-collections).
-There is no per-integration webhook-secret or CLI enrollment step for Notion. Push delivery
-depends on the deployment operator enrolling the shared Notion OAuth webhook once for the
-deployment, not once per workspace.
+There is no per-integration webhook secret or manual webhook setup step required for Notion.
 
-**Operator enrollment:**
-
-1. Configure the deployment's `NOTION_WEBHOOK_SECRET` with a private endpoint UID (`<uid>`).
-   This value selects the endpoint; it is not the signing key. Apply the deployment configuration
-   before enrollment.
-2. In Notion's OAuth integration webhook settings, register
-   `https://<contfu-host>/webhooks/notion/<uid>`.
-3. Let Notion send its `verification_token` to that endpoint. Contfu accepts this enrollment
-   request without an event signature and stores the token encrypted.
-4. As a Contfu administrator, open **Admin → Settings** (`/admin/settings`), copy
-   **Notion OAuth Verification Token**, and paste it into Notion's webhook verification UI.
-   This is shared deployment state: do not repeat enrollment for individual customer connections.
-
-Subsequent event requests must carry `X-Notion-Signature: sha256=<hex>`, an HMAC-SHA256
-over the exact request body bytes using the verification token as the signing key. The
-verification token, endpoint UID, and OAuth access token are distinct; keep them private.
-Unlike the Contentful and Sanity routes, the Notion route parses and validates the payload
-before checking event signatures.
-
-Contfu maps these notifications to source changes:
+Contfu maps Notion webhook notifications to source changes:
 
 - `page.created`, `page.content_updated`, `page.properties_updated`, `page.moved`,
   `page.deleted`, and `page.undeleted`.
@@ -446,19 +419,11 @@ only to matching imported collections. `page.locked` and `page.unlocked` are ign
 Other `page.*` names fall back to a generic item-change signal; other unsupported event
 types have no mapping and are ignored.
 
-The endpoint returns `404` for an invalid or unconfigured UID, `400` for invalid JSON or
-payload shape, and `413` for bodies larger than 1 MiB. Outside enrollment, missing signing
-credentials or a missing/invalid signature returns `401`. Authenticated but unmapped or
-incomplete signals (including missing event type/entity or parentless page signals), and
-signals with no matching imported collection, receive `200` without synchronization.
-A successful acknowledgement is not proof that content was synchronized.
-
 Notion pushes are **best-effort change notifications**, not full content or a complete
 deletion stream. Recognized delete signals can trigger deletion handling, but missing parent
-information does not establish a delete. Workers fetch or reconcile current state rather
+information does not establish a delete. Contfu fetches and reconciles current state rather
 than treating notification bodies as authoritative content. Keep scheduled polling and full
-pulls enabled to repair missed, incomplete, or out-of-order notifications. Operators can see
-the [integration sync strategy](./private/specs/integration-sync-strategy.md) for reconciliation details.
+pulls enabled to repair missed, incomplete, or out-of-order notifications.
 
 ### Generic webhook ingress
 
@@ -529,8 +494,10 @@ contfu integrations add <integration-id> --all       # import everything
 contfu integrations add <integration-id> --select    # interactive picker
 ```
 
-Imported source collections then appear in `contfu collections list -f json` with numeric
-`id`s — use those as `--source-id` when [wiring flows](./flows.md).
+Scanned refs are opaque values (including WordPress JSON refs); pass each exact ref as one
+quoted `--refs '<ref>'` argument and repeat `--refs` for multiple selections. Imported source
+collections then appear in `contfu collections list -f json` with stable collection IDs — use
+those as `--source-id` when [wiring flows](./flows.md).
 
 ### Notion date ranges
 

@@ -3,6 +3,9 @@
 This walkthrough takes you from nothing to a typed query running in your application. It
 uses Notion as the example source, but the shape is identical for any supported Service.
 
+Want a copy-pasteable 5-minute quickstart first? Try the
+[beta starter example](../examples/beta-starter/README.md).
+
 The path is always the same:
 
 ```
@@ -72,12 +75,12 @@ https://contfu.com/integrations/new?type=notion
 ```
 
 For Notion, authorize Contfu in the consent screen, then grant it access to the pages or
-databases you want. For token Services (`strapi`, `contentful`, `web`) you can also
+databases you want. For token or URL Services (`strapi`, `contentful`, `sanity`, `wordpress`, `web`) you can also
 create the integration straight from the CLI:
 
 ```bash
 contfu integrations types          # list available Service types
-contfu integrations create --name "Marketing CMS" --type strapi --token <token>
+contfu integrations create --name "Marketing CMS" --type strapi --url https://cms.example.com --token <token>
 ```
 
 Confirm it landed and grab its ID:
@@ -118,7 +121,9 @@ contfu setup --non-interactive \
 
 - `--package @contfu/client` — for apps that query a remote Server (most cases). Use
   `@contfu/contfu` only for apps that embed the Contfu runtime directly.
-- `--env-file .env` — writes `CONTFU_KEY=...` (the app API key) to the file.
+- `--env-file .env` — writes `CONTFU_KEY=...` (the application sync key) to the file. In
+  Server mode, configure `CONTFU_KEY` on `@contfu/server`, while your app uses
+  `CONTFU_SERVER_URL` (and optional `CONTFU_BASIC_AUTH`).
 
 Note the Application Integration's `id` from `contfu integrations list -f json`.
 
@@ -166,11 +171,12 @@ Create one shared, typed query module and import it everywhere content is needed
 ```ts
 // src/lib/contfu.ts
 import { contfuClient } from "@contfu/client";
-import type { Collections } from "./types/contfu";
+import type { ContfuCollections } from "./types/contfu";
 
-export const cq = contfuClient<Collections>(
+export const cq = contfuClient<ContfuCollections>(
   process.env.CONTFU_SERVER_URL!,
-  process.env.CONTFU_KEY!,
+  undefined,
+  process.env.CONTFU_BASIC_AUTH ? { basicAuth: process.env.CONTFU_BASIC_AUTH } : {},
 );
 ```
 
@@ -179,9 +185,9 @@ export const cq = contfuClient<Collections>(
 ```ts
 // src/lib/contfu.ts
 import { contfu } from "@contfu/contfu";
-import type { Collections } from "./types/contfu";
+import type { ContfuCollections } from "./types/contfu";
 
-const { query: cq, events } = contfu<Collections>();
+const { query: cq, events } = contfu<ContfuCollections>();
 export { cq, events };
 ```
 

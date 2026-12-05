@@ -179,6 +179,10 @@
   }
 </script>
 
+<svelte:head>
+  <title>{item.collection} item {item.id} - Contfu Local Store</title>
+</svelte:head>
+
 <div class="page-shell space-y-6 p-6">
   <div class="flex items-center justify-between">
     <h1 class="text-xl font-semibold tracking-tight">Item Detail</h1>

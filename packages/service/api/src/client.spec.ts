@@ -22,6 +22,38 @@ describe("createApiClient", () => {
     fetchMock.mockReset();
   });
 
+  test("app creation sends optional locales and preserves name-only requests", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ id: "app_1", apiKey: "fake-one-time-key" }, 201))
+      .mockResolvedValueOnce(jsonResponse({ id: "app_2", apiKey: "fake-other-key" }, 201));
+    const client = createApiClient(
+      "http://test.local",
+      "fake-api-key",
+      fetchMock as unknown as typeof fetch,
+      "ws_1",
+    );
+    const i18n = {
+      locales: ["en-US", "de"],
+      activeLocales: { mode: "custom" as const, locales: ["en-US", "de"] },
+      localeMap: { English: "en-US" },
+    };
+    await client.createAppIntegration("Localized", { i18n });
+    await client.createAppIntegration("Name only");
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      "http://test.local/api/v1/integrations/app?workspace=ws_1",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({ name: "Localized", i18n }),
+      }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      "http://test.local/api/v1/integrations/app?workspace=ws_1",
+      expect.objectContaining({ method: "POST", body: JSON.stringify({ name: "Name only" }) }),
+    );
+  });
+
   test("scanCollections calls the scan endpoint", async () => {
     const scanned = [{ ref: "articles", displayName: "Articles", alreadyAdded: false }];
     fetchMock.mockResolvedValueOnce(jsonResponse(scanned));

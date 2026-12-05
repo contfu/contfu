@@ -272,7 +272,8 @@
     "**/.e2e-builds/**",
     "packages/cli/dist/**",
     "demos/consumer-app/**",
-    "demos/strapi-demo/**"
+    "demos/strapi-demo/**",
+    "examples/beta-starter/**"
   ],
   "jsPlugins": ["./scripts/oxlint/contfu/index.cjs"]
 }

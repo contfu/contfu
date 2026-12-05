@@ -2,9 +2,10 @@
 
 ## What Contfu is
 
-Contfu gives applications one typed content contract across the CMS services your team
-already uses. Connect a content source, choose the collections your application needs,
-and use flows to shape that content for your application.
+Contfu gives applications one typed content contract across popular CMS services (Notion,
+Strapi, Contentful, WordPress, Sanity, and Web—with more integrations to come). Connect a
+supported content source, choose the collections your application needs, and use flows to shape
+that content for your application.
 
 Your application reads its synchronized content locally, either through the Contfu runtime
 (`@contfu/contfu`) or through a Server you run. This keeps your application content and files in infrastructure

@@ -27,6 +27,16 @@ Full target-state resync fences the active cloud stream owner so its reconnect
 delivers a new authoritative snapshot rather than relying only on replayed
 upserts. Item refresh commands do not claim snapshot completion.
 
+## Application identity and component catalogs
+
+A current server authenticates an application namespace and epoch before sending content, independently of the component catalog payload. The Local Store remembers that identity, not credential bytes: legitimate key rotation for the same application works in the same populated database. Older stores upgrade in place; binding a current session does not establish the provenance of their older records. Older servers without identity metadata remain legacy-compatible; their identity cannot be inferred.
+
+Connecting a known store to a different namespace or epoch fails before applying schema/items and leaves its data intact. Use a separate Local Store (`DATABASE_URL`) for another application. Do not delete/reset the existing store merely to retry an identity error. Live catalog-bucket loss/recreation and epoch reattachment are unsupported, not an automatic recovery procedure.
+
+Application catalogs and authenticated catalog identity require a catalog-aware SDK and Connector. This protocol is currently unreleased; no numbered released minimum is established yet. Older clients can retain ordinary schema/item compatibility while ignoring event 13 (older Connectors may log an unknown-event warning for each catalog), but cannot update component definitions or enforce authenticated catalog identity.
+
+`connect()` can yield `COMPONENT_CATALOG` (event 13) as well as item/schema events. Catalogs apply atomically, independently of structural schemas, and do not advance the item cursor. An unavailable or oversized catalog payload preserves existing definitions; it is not an empty catalog. Once SQL identity is anchored, a missing initialized body, retired body, or foreign-epoch body can degrade metadata using that trusted identity: definitions remain stale, ordinary sync may continue, and publication remains owed with an operator warning. The KV body/retirement marker is not automatically replaced or recreated. This certifies data availability only, not metadata recovery after resets/restores, bucket reattachment, or ABA resilience. An explicit empty catalog still clears definitions. Authenticated identity conflicts remain fatal even when the payload is unavailable.
+
 ## Entry points
 
 | Import                  | Runtime                                                                                                                         |

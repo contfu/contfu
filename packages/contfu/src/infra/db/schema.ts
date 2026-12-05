@@ -1,6 +1,7 @@
 import { itemIdentityKey, isItemIdentity, type ItemIdentity } from "@contfu/core";
 import type {
   RefTargets,
+  ComponentSchema,
   Block,
   CollectionSchema,
   EffectiveCollectionI18nConfig,
@@ -32,8 +33,21 @@ export const collectionsTable = sqliteTable("collections", {
   displayName: text().notNull(),
   schema: blob({ mode: "json" }).notNull().$type<CollectionSchema>(),
   refTargets: blob({ mode: "json" }).$type<RefTargets>(),
+  components: blob({ mode: "json" }).$type<ComponentSchema[]>(),
   i18n: blob({ mode: "json" }).$type<EffectiveCollectionI18nConfig | null>(),
 });
+
+/** One application catalog per store. Namespace/epoch changes require a separate store. */
+export const componentCatalogTable = sqliteTable(
+  "component_catalog",
+  {
+    key: integer().primaryKey().notNull().default(1),
+    identity: blob({ mode: "json" }).$type<import("@contfu/core").ApplicationCatalogIdentity>(),
+    version: blob({ mode: "json" }).$type<import("@contfu/core").ComponentCatalogVersion>(),
+    components: blob({ mode: "json" }).$type<ComponentSchema[]>(),
+  },
+  (table) => [check("component_catalog_singleton", sql`${table.key} = 1`)],
+);
 
 export const itemsTable = sqliteTable(
   "items",

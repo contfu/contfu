@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.2] - 2026-12-05
+
+### Changed
+
+- Prepare API package metadata and copy for first release.
+
+### Fixed
+
+- Preserve application localization when generating API keys.
+
 ## [0.2.1] - 2026-09-20
 
 ### Added

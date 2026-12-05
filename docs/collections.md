@@ -53,6 +53,24 @@ contfu collections update <id> --name new-slug
 contfu collections delete <id>
 ```
 
+## Create a curated Web source collection
+
+Web sources use a curated URL list, not scan/add. Open the Web integration and choose
+**new collection**, then enter one URL per line and an optional **schema url**.
+Relative paths and absolute URLs must use the integration's HTTP(S) origin and must
+not contain credentials.
+
+The CLI uses the same public create API (`POST /api/v1/collections`):
+
+```bash
+contfu collections create -w <workspace-id> -d '{"displayName":"Articles","name":"articles","integrationId":"<web-integration-id>","ref":"/alpha\n/beta","options":{"schemaUrl":"/schema.json"}}' -f json
+```
+
+The JSON `ref` string contains newline-separated URLs; `options.schemaUrl` is optional.
+Contfu stores these values on the collection and uses them for its first schema refresh
+and Full Pull. Use **Full Pull** in the collection UI or `collections full-refresh <id> --wait`
+to pull the configured documents. Other CMS source types still use scan/add.
+
 ## Source operations
 
 Source collections can be operated without opening the UI. **Sync now** performs an ordinary
@@ -123,11 +141,14 @@ const schema: CollectionSchema = {
 };
 ```
 
-Supported first-class property kinds include strings, numbers, booleans, colors, dates,
-enums, JSON values, rich-content blocks, files, single refs, ref arrays, string arrays, and
-number arrays. Service fields whose shapes have no first-class equivalent are preserved as
-JSON where the integration can do so without overclaiming schema semantics; for example,
-Contentful boolean/object arrays import as JSON instead of string arrays.
+Supported first-class property kinds include `STRING`, `STRINGS`, `NUMBER`, `NUMBERS`,
+`BIGINT`, `DECIMAL` (canonical decimal strings), `BOOLEAN`, `COLOR`, `DATE` (epoch ms),
+`PLAINDATE` (`YYYY-MM-DD` calendar dates), `ENUM`, `ENUMS`, `GEOPOINT` (`{ lat, lon }`),
+`OBJECT` (JSON values), `BLOCK` (rich-content blocks), `FILE`, `FILES`, `REF` (single
+reference), and `REFS` (reference arrays). Service fields whose shapes have no first-class
+equivalent are preserved as `OBJECT` JSON where the integration can do so without overclaiming
+schema semantics; for example, Contentful boolean/object arrays import as `OBJECT` instead of
+string arrays.
 
 Native `color` values use Contfu's compact numeric representation: unsigned `0xRRGGBBAA`
 (red in the most significant byte, alpha in the least significant byte). Generated
@@ -135,11 +156,12 @@ TypeScript exposes these fields as `Color` from `@contfu/core`; use the exported
 such as `colorFromHex`, `colorFromRgba`, `colorToHex`, and `colorToRgba` at application
 boundaries.
 
-Model relationships — including single relations — as `ref[]`. Prefer explicit, stable
-fields such as `slug`, `publishedAt`, `order`, and relation refs when the app will query or
-route by them. Contentful entry-link arrays are imported as refs from the native link shape even
-when the content model has no target-content-type validation; target validations only add Service
-metadata and do not change Contfu relation contract.
+Model relationships using `PropertyType.REF` (single relation) or `PropertyType.REFS`
+(multi-relation arrays; when a source may later become multi-valued, prefer `REFS`). Prefer
+explicit, stable fields such as `slug`, `publishedAt`, `order`, and relation refs when the
+app will query or route by them. Contentful entry-link arrays are imported as refs from the
+native link shape even when the content model has no target-content-type validation; target
+validations only add Service metadata and do not change Contfu relation contract.
 
 ## Components
 
@@ -180,7 +202,7 @@ contfu collections types <collection-id>            # one collection
 contfu integrations types <app-integration-id>      # all collections an app sees
 ```
 
-Save it into your project and feed the resulting `Collections` type to the query client as
+Save it into your project and feed the resulting `ContfuCollections` type to the query client as
 its generic. Regenerate after changing collections, mappings, or active locales so the
 application contract stays in sync. See [Querying](./querying.md#typed-queries).
 
@@ -191,6 +213,6 @@ When deciding how upstream content maps into Contfu:
 1. Inventory the upstream content types/databases.
 2. Map Service fields to native property types.
 3. Decide which rich fields belong in `content` blocks vs. props.
-4. Model references (and self-references) as `ref[]`.
+4. Model references (and self-references) as `REF` or `REFS`.
 5. Decide how media URLs are stored.
 6. Confirm the sync capabilities you need (push, incremental, full pull).

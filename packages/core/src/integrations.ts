@@ -51,7 +51,7 @@ export const IntegrationTypeAvailability = {
   [IntegrationType.STORYBLOK]: IntegrationAvailability.PLANNED,
   [IntegrationType.DIRECTUS]: IntegrationAvailability.UNRELEASED,
   [IntegrationType.PRISMIC]: IntegrationAvailability.PLANNED,
-  [IntegrationType.GITHUB]: IntegrationAvailability.IMPLEMENTED,
+  [IntegrationType.GITHUB]: IntegrationAvailability.UNRELEASED,
 } as const satisfies Record<IntegrationType, IntegrationAvailability>;
 
 /** Backend creation candidates, not a public service list or an authorization grant. */

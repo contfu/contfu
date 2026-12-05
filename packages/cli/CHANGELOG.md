@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.17] - 2026-12-05
+
+### Changed
+
+- Update dependencies and adopt Drizzle RC5.
+
+### Fixed
+
+- Preserve application localization when generating API keys.
+
 ## [0.1.16] - 2026-11-01
 
 ### Changed

@@ -466,14 +466,52 @@ describe("stream-client", () => {
   });
 
   describe("websocket transport", () => {
+    test("buffers identity arriving while the consumer holds STREAM_CONNECTED, before later items", async () => {
+      const sockets: MockWebSocket[] = [];
+      globalThis.WebSocket = createMockWebSocketClass(sockets) as unknown as typeof WebSocket;
+      const client = connectToStream({
+        key: testKey,
+        reconnect: false,
+        connectionEvents: true,
+        onApplicationIdentity: () => {
+          throw Error("known identity conflict");
+        },
+      });
+      expect((await client.next()).value?.type).toBe(EventType.STREAM_CONNECTED);
+      // A real server can send immediately, before the caller resumes iteration.
+      sockets[0].emit(JSON.stringify([EventType.PING, { namespace: "1:43", epoch: "other" }]));
+      const next = client.next().then(
+        (value) => ({ value, error: undefined }),
+        (error) => ({ value: undefined, error }),
+      );
+      await waitFor(() => sockets[0].ready());
+      sockets[0].emit(
+        JSON.stringify([EventType.ITEM_CHANGED, [7, "pages", 1, { wrong: true }], 42]),
+      );
+      // connectionEvents exposes disconnection first; the following advance
+      // must throw, not yield a schema/item after the conflicting prelude.
+      const result = await next;
+      if (result.value?.value?.type === EventType.STREAM_DISCONNECTED) {
+        const failure = await client.next().then(
+          () => undefined,
+          (error) => error,
+        );
+        expect(String(failure)).toContain("known identity conflict");
+      } else expect(String(result.error)).toContain("known identity conflict");
+      expect(sockets[0].sent()).toEqual([]);
+      await client.return(undefined);
+    });
     test("sends refresh commands with monotonic ids and yields command results", async () => {
       const sockets: MockWebSocket[] = [];
       globalThis.WebSocket = createMockWebSocketClass(sockets) as unknown as typeof WebSocket;
 
-      const client = connectToStream({ key: testKey, reconnect: false });
+      const client = connectToStream({ key: testKey, reconnect: false, connectionEvents: true });
+      // Handler registration is intentionally early; observe actual connection readiness.
+      expect((await client.next()).value?.type).toBe(EventType.STREAM_CONNECTED);
       const eventsPromise = collectEvents(async () => {
         const events: unknown[] = [];
-        for await (const event of client) events.push(event);
+        for await (const event of client)
+          if (event.type !== EventType.STREAM_DISCONNECTED) events.push(event);
         return events;
       });
 
@@ -536,7 +574,9 @@ describe("stream-client", () => {
         return originalClearTimeout(timer);
       }) as typeof clearTimeout;
 
-      const client = connectToStream({ key: testKey, reconnect: false });
+      const client = connectToStream({ key: testKey, reconnect: false, connectionEvents: true });
+      // Handler registration is intentionally early; observe actual connection readiness.
+      expect((await client.next()).value?.type).toBe(EventType.STREAM_CONNECTED);
       const next = client.next();
       try {
         await waitFor(() => sockets.length === 1 && sockets[0].ready());
@@ -558,7 +598,9 @@ describe("stream-client", () => {
       const sockets: MockWebSocket[] = [];
       globalThis.WebSocket = createMockWebSocketClass(sockets) as unknown as typeof WebSocket;
 
-      const client = connectToStream({ key: testKey, reconnect: false });
+      const client = connectToStream({ key: testKey, reconnect: false, connectionEvents: true });
+      // Handler registration is intentionally early; observe actual connection readiness.
+      expect((await client.next()).value?.type).toBe(EventType.STREAM_CONNECTED);
       const eventsPromise = collectEvents(async () => {
         for await (const _event of client) {
           // consume the connection until it closes
@@ -577,7 +619,9 @@ describe("stream-client", () => {
       const sockets: MockWebSocket[] = [];
       globalThis.WebSocket = createMockWebSocketClass(sockets) as unknown as typeof WebSocket;
 
-      const client = connectToStream({ key: testKey, reconnect: true });
+      const client = connectToStream({ key: testKey, reconnect: true, connectionEvents: true });
+      // Handler registration is intentionally early; observe actual connection readiness.
+      expect((await client.next()).value?.type).toBe(EventType.STREAM_CONNECTED);
       const next = client.next();
       await waitFor(() => sockets.length === 1 && sockets[0].ready());
 
@@ -615,10 +659,18 @@ describe("stream-client", () => {
       const sockets: MockWebSocket[] = [];
       globalThis.WebSocket = createMockWebSocketClass(sockets) as unknown as typeof WebSocket;
 
-      const client = connectToStream({ key: testKey, reconnect: false, commandResults: false });
+      const client = connectToStream({
+        key: testKey,
+        reconnect: false,
+        commandResults: false,
+        connectionEvents: true,
+      });
+      // Handler registration is intentionally early; observe actual connection readiness.
+      expect((await client.next()).value?.type).toBe(EventType.STREAM_CONNECTED);
       const eventsPromise = collectEvents(async () => {
         const events: unknown[] = [];
-        for await (const event of client) events.push(event);
+        for await (const event of client)
+          if (event.type !== EventType.STREAM_DISCONNECTED) events.push(event);
         return events;
       });
 

@@ -415,7 +415,9 @@ test("preserves morph destination UIDs in canonical plugin pushes", async () => 
   expect(props.author).toBe(Buffer.from("same").toString("base64url"));
 });
 
-test("single-target morph webhooks use bare keys with and without discriminators", async () => {
+test("single-target morph webhooks match pull bare keys with and without discriminators", async () => {
+  const { parseStrapiItemData } =
+    await import("../../../../service/integrations/src/strapi/strapi-items");
   const calls: { init?: RequestInit }[] = [];
   globalThis.fetch = mock((_url: string | URL, init?: RequestInit) => {
     calls.push({ init });
@@ -451,9 +453,19 @@ test("single-target morph webhooks use bare keys with and without discriminators
     };
     await handlers.get("entry.update")?.({ uid: "api::page.page", entry });
     const payload = JSON.parse(String(calls.at(-1)?.init?.body));
-    const expectedRef = Buffer.from("same").toString("base64url");
-    expect(payload.properties.featured).toBe(expectedRef);
-    expect(payload.properties.related).toEqual([expectedRef]);
+    const pull = parseStrapiItemData(entry, {
+      collection: 0,
+      baseUrl: "",
+      localized: false,
+      includeDrafts: true,
+      relationTargets: {
+        featured: ["api::article.article"],
+        related: ["api::article.article"],
+      },
+    });
+    expect(payload.properties.featured).toBe(pull.props.featured);
+    expect(payload.properties.related).toEqual(pull.props.related);
+    expect(payload.properties.featured).toBe(Buffer.from("same").toString("base64url"));
   }
 });
 

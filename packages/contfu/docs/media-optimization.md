@@ -158,11 +158,11 @@ The extension in the URL (`.avif`, `.webp`, `.mp4`) picks the output format. Con
 
 ## Typing collection names
 
-If you generate a type map via `contfu<CMap>()`, Contfu will enforce collection names at the type level on `transformMedia[].collections`, `mediaVariants.collections`, and the `collection` arg to `loadFile`. Without a `CMap`, these fall back to plain `string`.
+If you generate a type map via `contfu<ContfuCollections>()`, Contfu will enforce collection names at the type level on `transformMedia[].collections`, `mediaVariants.collections`, and the `collection` arg to `loadFile`. Without `ContfuCollections`, these fall back to plain `string`.
 
 ```ts
-import type { CMap } from "./generated/contfu-types";
-const app = contfu<CMap>({/* … */});
+import type { ContfuCollections } from "./generated/contfu-types";
+const app = contfu<ContfuCollections>({/* … */});
 ```
 
 ## Recipes
@@ -190,7 +190,7 @@ contfu({
 **Per-collection avatars** — square crops only, no leak to other collections:
 
 ```ts
-contfu<CMap>({
+contfu<ContfuCollections>({
   mediaVariants: {
     collections: {
       users: {

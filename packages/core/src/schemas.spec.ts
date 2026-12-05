@@ -387,6 +387,18 @@ describe("generateTypeScript", () => {
 });
 
 describe("generateApplicationIntegrationTypes", () => {
+  it("quotes collection names that are not identifiers", () => {
+    const ts = generateApplicationIntegrationTypes([
+      {
+        name: "Test Consumer",
+        displayName: "Test Consumer",
+        schema: { title: PropertyType.STRING },
+      },
+    ]);
+
+    expect(ts).toContain('  "Test Consumer": {');
+  });
+
   it("imports Color for custom block props", () => {
     const ts = generateApplicationIntegrationTypes([
       {

@@ -8,6 +8,7 @@
 !Dockerfile
 !tsconfig.json
 !bun.lock
+!.npmrc
 !docs
 !docs/**
 docs/private

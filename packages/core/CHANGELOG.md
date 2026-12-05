@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.6] - 2026-12-05
+
+### Changed
+
+- Prepare product metadata and shared types for first release.
+- Quote non-identifier collection names in generated application types and align shared integration status helpers.
+
+### Fixed
+
+- Separate application catalog metadata from structural delivery and retain durable identity and publication debt for Contentful deletion reconciliation.
+
 ## [0.5.5] - 2026-11-01
 
 ### Changed
