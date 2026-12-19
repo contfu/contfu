@@ -4,8 +4,11 @@ import { compile } from "svelte/compiler";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { render } from "svelte/server";
-import Blocks from "./Blocks.svelte";
-import Block from "./Block.svelte";
+if (typeof globalThis.window === "undefined") {
+  GlobalRegistrator.register();
+}
+const { default: Blocks } = await import("./Blocks.svelte");
+const { default: Block } = await import("./Block.svelte");
 import type {
   ParagraphBlock,
   Heading1Block,
@@ -63,7 +66,6 @@ await writeFile(
   join(hydrationDir, "context.js"),
   'export const FILE_URL_CONTEXT_KEY = Symbol("file");',
 );
-GlobalRegistrator.register();
 const { hydrate, tick } = await import(clientSvelte);
 const BrowserHost = (await import(`${hydrationDir}/Host.js?test=${Date.now()}`)).default;
 afterAll(async () => {

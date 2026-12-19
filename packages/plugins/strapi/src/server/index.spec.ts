@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, expect, mock, test } from "bun:test";
+import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -415,7 +416,13 @@ test("preserves morph destination UIDs in canonical plugin pushes", async () => 
   expect(props.author).toBe(Buffer.from("same").toString("base64url"));
 });
 
-test("single-target morph webhooks match pull bare keys with and without discriminators", async () => {
+const hasStrapiIntegrations = existsSync(
+  new URL("../../../../service/integrations/src/strapi/strapi-items.ts", import.meta.url),
+);
+
+test.skipIf(!hasStrapiIntegrations)(
+  "single-target morph webhooks match pull bare keys with and without discriminators",
+  async () => {
   const { parseStrapiItemData } =
     await import("../../../../service/integrations/src/strapi/strapi-items");
   const calls: { init?: RequestInit }[] = [];

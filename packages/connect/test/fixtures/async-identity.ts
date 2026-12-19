@@ -27,6 +27,13 @@ const server = Bun.serve({
 });
 process.env.CONTFU_INTERNAL_CLOUD_URL = `http://127.0.0.1:${server.port}`;
 process.env.INTERNAL_SYNC_TRANSPORT = "websocket";
+const NativeWebSocket = globalThis.WebSocket;
+globalThis.WebSocket = class LocalWebSocket extends NativeWebSocket {
+  constructor(url: string | URL, protocols?: string | string[]) {
+    const rewritten = String(url).replace(/^wss?:\/\/contfu\.com/, `ws://127.0.0.1:${server.port}`);
+    super(rewritten, protocols);
+  }
+} as typeof WebSocket;
 const { connectToStream } = await import("../../src/stream-client");
 const seen: number[] = [];
 let rejected: unknown;

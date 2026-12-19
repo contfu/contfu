@@ -129,6 +129,8 @@ export interface SanityIntegrationOpts {
   projectId?: string;
   /** Include draft documents and expose $draft. Defaults to true. */
   includeDrafts?: boolean;
+  /** Use Sanity's API CDN (apicdn.sanity.io) for published-only anonymous GET queries. */
+  useCdn?: boolean;
   typeAllowlist?: string[];
   typeMapping?: Record<string, string>;
   pushVerifiedAt?: string;

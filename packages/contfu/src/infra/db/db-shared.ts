@@ -1,6 +1,6 @@
 import { mkdir } from "node:fs/promises";
 import { dirname } from "node:path";
-import { migrateSync } from "drizzle-orm/sqlite-core/async/session";
+import { migrateSync } from "drizzle-orm/sqlite-core";
 
 export const dbUrl: string =
   process.env.DATABASE_URL ?? (process.env.NODE_ENV === "test" ? ":memory:" : "data/contfu.sqlite");

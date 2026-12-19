@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.6] - 2026-12-19
+
+### Fixed
+
+- Eliminate snapshot cache eviction storm and reduce Sanity API calls.
+
 ## [0.2.5] - 2026-12-05
 
 ### Added

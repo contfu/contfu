@@ -13,7 +13,7 @@
   },
   "devDependencies": {
     "@contfu/cli": "^0.1.16",
-    "@types/bun": "^1.4.4",
+    "@types/bun": "^1.5.0",
     "typescript": "^5.8.3"
   }
 }
