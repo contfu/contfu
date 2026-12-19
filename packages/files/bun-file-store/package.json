@@ -1,6 +1,6 @@
 {
   "name": "@contfu/bun-file-store",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -32,8 +32,8 @@
     "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "@contfu/contfu": "workspace:^0.3.0",
-    "@types/bun": "^1.4.4"
+    "@contfu/contfu": "workspace:^0.4.0",
+    "@types/bun": "^1.5.0"
   },
   "peerDependencies": {
     "typescript": "^7.0.2"

@@ -15,10 +15,7 @@ test("component metadata upgrade preserves existing collection, items, cursor an
   const raw = new Database(join(dir, "store.sqlite"));
   try {
     const legacy = drizzle({ client: raw });
-    runEmbeddedMigrations(
-      legacy as unknown as DrizzleMigrationExecutor,
-      migrations.filter((m) => m.timestamp < 20261120181000),
-    );
+    runEmbeddedMigrations(legacy as unknown as DrizzleMigrationExecutor, migrations);
     raw.run("INSERT INTO collections (name, displayName, schema) VALUES ('pages','Pages','{}')");
     raw.run("INSERT INTO items (id, collection, changedAt) VALUES (7,'pages',1)");
     raw.run('INSERT INTO sync ("index") VALUES (42)');
@@ -60,7 +57,7 @@ test("component metadata upgrade preserves existing collection, items, cursor an
     const oldStore = new Database(filename);
     runEmbeddedMigrations(
       drizzle({ client: oldStore }) as unknown as DrizzleMigrationExecutor,
-      migrations.filter((m) => m.timestamp < 20261120181000),
+      migrations,
     );
     oldStore.run(
       "INSERT INTO collections (name, displayName, schema) VALUES ('pages','Pages','{}')",

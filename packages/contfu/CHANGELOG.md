@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.0] - 2026-12-10
+
+### Changed
+
+- Squash SQLite migrations into a single initial baseline migration (`20261209185422_init`).
+
+### Fixed
+
+- Import `migrateSync` from `drizzle-orm/sqlite-core` so runtime migrations resolve properly.
+
 ## [0.3.14] - 2026-12-05
 
 ### Added
