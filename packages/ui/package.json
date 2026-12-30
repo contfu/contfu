@@ -1,6 +1,6 @@
 {
   "name": "@contfu/ui",
-  "version": "0.1.18",
+  "version": "0.1.19",
   "private": true,
   "description": "Contfu Server query UI for a Local Store",
   "repository": {
@@ -30,8 +30,8 @@
   },
   "dependencies": {},
   "devDependencies": {
-    "@contfu/contfu": "workspace:^0.4.0",
-    "@contfu/core": "workspace:^0.5.3",
+    "@contfu/contfu": "workspace:^0.5.0",
+    "@contfu/core": "workspace:^0.6.0",
     "@internationalized/date": "^3.12.4",
     "@lucide/svelte": "^1.71.0",
     "@m4k/common": "^0.2.10",

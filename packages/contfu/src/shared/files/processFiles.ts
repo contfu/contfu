@@ -85,6 +85,7 @@ function createPendingFile(
   _collection?: string,
   lease?: { url: string; expiresAt: number },
   ctx = db,
+  itemVersion = 1,
 ): { id: string; ext: string } {
   if (!_collection) throw new TypeError("File processing requires the destination collection");
   const fileId = idFromUrl(originalUrl);
@@ -123,7 +124,7 @@ function createPendingFile(
         .where(eq(fileTable.id, decodeId(fileId)))
         .run();
     }
-    linkFileToItem([_collection, itemId], existing.id, ctx);
+    linkFileToItem([_collection, itemId], existing.id, ctx, itemVersion);
     return { id: fileId, ext: existing.ext };
   }
 
@@ -148,7 +149,7 @@ function createPendingFile(
     .onConflictDoNothing()
     .run();
 
-  linkFileToItem([_collection, itemId], fileId, ctx);
+  linkFileToItem([_collection, itemId], fileId, ctx, itemVersion);
   return { id: fileId, ext };
 }
 
@@ -159,6 +160,7 @@ function createPendingFile(
  */
 export function processFilesSync(opts: {
   itemId: number;
+  itemVersion?: number;
   content: Block[];
   fileStore: FileStore;
   mediaOptimizer?: MediaOptimizer;
@@ -171,6 +173,7 @@ export function processFilesSync(opts: {
 }): Block[] {
   const {
     itemId,
+    itemVersion = 1,
     content,
     fileStore,
     mediaOptimizer,
@@ -216,6 +219,7 @@ export function processFilesSync(opts: {
             ? { url: link.leaseUrl, expiresAt: link.expiresAt }
             : undefined,
           ctx,
+          itemVersion,
         ),
       );
     }
@@ -234,6 +238,7 @@ export function processFilesSync(opts: {
  */
 export function processPropertyFilesSync(opts: {
   itemId: number;
+  itemVersion?: number;
   props: Record<string, unknown>;
   schema: CollectionSchema;
   fileStore: FileStore;
@@ -247,6 +252,7 @@ export function processPropertyFilesSync(opts: {
 }): Record<string, unknown> {
   const {
     itemId,
+    itemVersion = 1,
     props,
     schema,
     fileStore,
@@ -286,6 +292,7 @@ export function processPropertyFilesSync(opts: {
               ? { url: link.leaseUrl, expiresAt: link.expiresAt }
               : undefined,
             ctx,
+            itemVersion,
           );
           linked?.add(id);
           processed.push(`${id}.${ext}`);
@@ -309,6 +316,7 @@ export function processPropertyFilesSync(opts: {
           ? { url: link.leaseUrl, expiresAt: link.expiresAt }
           : undefined,
         ctx,
+        itemVersion,
       );
       linked?.add(id);
       result[propName] = `${id}.${ext}`;

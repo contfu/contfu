@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0] - 2026-12-30
+
+### Added
+
+- Accept `contract` in `contfuClient(url, key, { contract })` to infer `CMap` and send `X-Contfu-Contract` on queries
+
 ## [0.3.4] - 2026-09-11
 
 ### Changed

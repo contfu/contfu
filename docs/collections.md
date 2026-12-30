@@ -193,7 +193,7 @@ list them with `contfu integrations components <integration-id>`, inspect one wi
 `contfu components get <component-id>`, and edit its name, display label, schema, or
 mapping with `contfu components update <component-id>`.
 
-## Generated types
+## Generated types & versioned contracts
 
 After modeling, generate the TypeScript contract your queries use:
 
@@ -202,9 +202,26 @@ contfu collections types <collection-id>            # one collection
 contfu integrations types <app-integration-id>      # all collections an app sees
 ```
 
-Save it into your project and feed the resulting `ContfuCollections` type to the query client as
-its generic. Regenerate after changing collections, mappings, or active locales so the
-application contract stays in sync. See [Querying](./querying.md#typed-queries).
+`contfu integrations types` emits both the `ContfuCollections` type map and a typed `contract`
+token (`defineContract<ContfuCollections>({ ... })`) carrying each collection's current schema
+version. Pass `contract` to `contfu({ contract })` or `contfuClient(url, undefined, { contract })`
+to adopt both the types and the pinned collection versions in one step.
+
+### Additive-safe schema evolution
+
+Each target collection has an integer **schema version** (starting at `1`):
+
+- **Additive-safe changes** (new collections, new properties, optional → required, cosmetic
+  metadata updates) update the current version in place without bumping.
+- **Breaking changes** (renaming or dropping properties, required → optional, incompatible
+  property type changes, toggling localization) increment the collection's schema version
+  (`v1 → v2`).
+
+The local SQLite store keeps `v1` frozen and readable while `v2` streams live in the background
+(sharing downloaded files and media masters). Running production apps pinned to `v1` keep
+working without downtime; once the updated app deploys with `v2`, the new items are already
+synced locally. See [ADR 0010](./adr/0010-versioned-collection-contracts.md) and
+[Querying](./querying.md#typed-queries).
 
 ## A note on modeling
 

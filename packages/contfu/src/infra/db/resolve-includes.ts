@@ -12,17 +12,21 @@ import {
 import { fileMetadataFromDb, propsWithLocale } from "./mappers";
 import type { ResolvedLink } from "../types/content-types";
 import {
+  isValidSchemaVersion,
   normalizeFileMetadata,
   PropertyType,
   schemaType,
   type CollectionSchema,
+  type ContractVersionMap,
   type FileMetadata,
   type FileMetadataOptions,
   type IncludeOption,
 } from "@contfu/core";
 import type { ItemWithRelations } from "../../domain/query-types";
 
-type ResolveIncludesOptions = FileMetadataOptions;
+type ResolveIncludesOptions = FileMetadataOptions & {
+  contract?: Readonly<ContractVersionMap>;
+};
 
 function contentLinkIds(content: unknown): number[] {
   const result: number[] = [];
@@ -85,6 +89,43 @@ function hydrateFileRefs(
   }
 }
 
+function resolveActiveCollectionVersions(
+  collectionNames: string[],
+  ctx: typeof defaultDb,
+  contract?: Readonly<ContractVersionMap>,
+): {
+  activeVersionByCollection: Map<string, number>;
+  collectionSchemas: Map<string, CollectionSchema>;
+} {
+  const activeVersionByCollection = new Map<string, number>();
+  const collectionSchemas = new Map<string, CollectionSchema>();
+  if (collectionNames.length === 0) {
+    return { activeVersionByCollection, collectionSchemas };
+  }
+
+  const schemaRows = ctx
+    .select({
+      name: collectionsTable.name,
+      version: collectionsTable.version,
+      schema: collectionsTable.schema,
+    })
+    .from(collectionsTable)
+    .where(inArray(collectionsTable.name, collectionNames))
+    .orderBy(asc(collectionsTable.version))
+    .all();
+
+  for (const row of schemaRows) {
+    const pinned = contract?.[row.name];
+    if (isValidSchemaVersion(pinned) && row.version > pinned) continue;
+    activeVersionByCollection.set(row.name, row.version);
+    if (row.schema && typeof row.schema === "object" && !Array.isArray(row.schema)) {
+      collectionSchemas.set(row.name, row.schema);
+    }
+  }
+
+  return { activeVersionByCollection, collectionSchemas };
+}
+
 export function resolveIncludes(
   items: ItemWithRelations[],
   include: IncludeOption[],
@@ -94,11 +135,18 @@ export function resolveIncludes(
   if (items.length === 0 || include.length === 0) return;
 
   const ids = items.map((i) => i.$id);
+  const collectionNames = [...new Set(items.map((item) => item.$collection))];
+  const { activeVersionByCollection, collectionSchemas } = resolveActiveCollectionVersions(
+    collectionNames,
+    ctx,
+    options.contract,
+  );
 
   if (include.includes("files")) {
     const rows = ctx
       .select({
         itemId: itemFileTable.itemId,
+        itemVersion: itemFileTable.itemVersion,
         file: {
           id: fileTable.id,
           status: fileTable.status,
@@ -114,25 +162,12 @@ export function resolveIncludes(
 
     const filesByItem = new Map<string, FileMetadata[]>();
     for (const row of rows) {
+      const expectedVersion = activeVersionByCollection.get(row.itemId[0]);
+      if (expectedVersion !== undefined && row.itemVersion !== expectedVersion) continue;
       const itemId = itemIdentityKey(row.itemId);
       if (!filesByItem.has(itemId)) filesByItem.set(itemId, []);
       const file = normalizeFileMetadata(fileMetadataFromDb({ ...row.file, data: null }), options);
       if (file) filesByItem.get(itemId)!.push(file);
-    }
-
-    const collectionSchemas = new Map<string, CollectionSchema>();
-    const collectionNames = [...new Set(items.map((item) => item.$collection))];
-    if (collectionNames.length > 0) {
-      const schemaRows = ctx
-        .select({ name: collectionsTable.name, schema: collectionsTable.schema })
-        .from(collectionsTable)
-        .where(inArray(collectionsTable.name, collectionNames))
-        .all();
-      for (const row of schemaRows) {
-        if (row.schema && typeof row.schema === "object" && !Array.isArray(row.schema)) {
-          collectionSchemas.set(row.name, row.schema);
-        }
-      }
     }
 
     for (const item of items) {
@@ -148,25 +183,42 @@ export function resolveIncludes(
       .from(internalLinkTable)
       .where(and(inArray(internalLinkTable.from, ids), isNull(internalLinkTable.prop)))
       .orderBy(asc(internalLinkTable.id))
-      .all();
+      .all()
+      .filter((row) => {
+        const expectedVersion = activeVersionByCollection.get(row.from[0]);
+        return expectedVersion === undefined || row.fromVersion === expectedVersion;
+      });
     const externalRows = ctx
       .select()
       .from(externalLinkTable)
       .where(inArray(externalLinkTable.from, ids))
       .orderBy(desc(externalLinkTable.id))
-      .all();
+      .all()
+      .filter((row) => {
+        const expectedVersion = activeVersionByCollection.get(row.from[0]);
+        return expectedVersion === undefined || row.fromVersion === expectedVersion;
+      });
 
     const internalTargetIds = new Map<string, ItemIdentity>();
     for (const row of internalRows) internalTargetIds.set(itemIdentityKey(row.to), row.to);
 
     const targetItemMap = new Map<string, Record<string, unknown>>();
     if (internalTargetIds.size > 0) {
+      const targetCollections = [...new Set([...internalTargetIds.values()].map((id) => id[0]))];
+      const { activeVersionByCollection: targetVersions } = resolveActiveCollectionVersions(
+        targetCollections,
+        ctx,
+        options.contract,
+      );
       const targetRows = ctx
         .select()
         .from(itemsTable)
         .where(inArray(itemsTable.identity, [...internalTargetIds.values()]))
+        .orderBy(asc(itemsTable.version))
         .all();
       for (const row of targetRows) {
+        const expectedVersion = targetVersions.get(row.collection);
+        if (expectedVersion !== undefined && row.version !== expectedVersion) continue;
         const id = itemIdentityKey(row.identity);
         targetItemMap.set(id, {
           $id: row.identity,
@@ -183,11 +235,22 @@ export function resolveIncludes(
     }
 
     const contentRows = ctx
-      .select({ id: itemsTable.identity, content: itemsTable.content })
+      .select({
+        id: itemsTable.identity,
+        collection: itemsTable.collection,
+        version: itemsTable.version,
+        content: itemsTable.content,
+      })
       .from(itemsTable)
       .where(inArray(itemsTable.identity, ids))
+      .orderBy(asc(itemsTable.version))
       .all();
-    const contentByItem = new Map(contentRows.map((row) => [itemIdentityKey(row.id), row.content]));
+    const contentByItem = new Map<string, unknown>();
+    for (const row of contentRows) {
+      const expectedVersion = activeVersionByCollection.get(row.collection);
+      if (expectedVersion !== undefined && row.version !== expectedVersion) continue;
+      contentByItem.set(itemIdentityKey(row.id), row.content);
+    }
 
     const linkById = new Map<number, { from: string; value: ResolvedLink }>();
     const fallbackLinkIdsByItem = new Map<string, number[]>();

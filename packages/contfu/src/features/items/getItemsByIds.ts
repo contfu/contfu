@@ -1,5 +1,5 @@
 import type { ItemIdentity } from "@contfu/core";
-import { and, inArray, isNull } from "drizzle-orm";
+import { and, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "../../infra/db/db";
 import { itemFromDb } from "../../infra/db/mappers";
 import { itemsTable } from "../../infra/db/schema";
@@ -9,7 +9,13 @@ export function getItemsByIds({ ids }: { ids: ItemIdentity[] }, ctx = db): ItemD
   const dbos = ctx
     .select()
     .from(itemsTable)
-    .where(and(inArray(itemsTable.identity, ids), isNull(itemsTable.deletedAt)))
+    .where(
+      and(
+        inArray(itemsTable.identity, ids),
+        isNull(itemsTable.deletedAt),
+        sql`${itemsTable.version} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection})`,
+      ),
+    )
     .all();
 
   return dbos.map((dbo) => itemFromDb(dbo, ctx));

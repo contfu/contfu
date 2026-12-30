@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0] - 2026-12-30
+
+### Added
+
+- Support coexisting per-collection schema versions in SQLite (`collections`, `items`, `internal_links`, `external_links`, and `item_files` scoped by version) so breaking schema changes keep older versions frozen and readable while newer versions sync live
+- Accept `contract` in `contfu({ contract })` to infer `CMap`, pin queries/includes/relations to those collection versions, report active versions on connect, and automatically prune older local versions on startup
+- Export `pruneCollectionVersionsForContract`, `pruneStaleCollectionVersions`, and `listArchivedCollectionVersions` for contract-based and grace-period garbage collection
+
 ## [0.4.0] - 2026-12-10
 
 ### Changed

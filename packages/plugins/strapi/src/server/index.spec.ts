@@ -423,58 +423,59 @@ const hasStrapiIntegrations = existsSync(
 test.skipIf(!hasStrapiIntegrations)(
   "single-target morph webhooks match pull bare keys with and without discriminators",
   async () => {
-  const { parseStrapiItemData } =
-    await import("../../../../service/integrations/src/strapi/strapi-items");
-  const calls: { init?: RequestInit }[] = [];
-  globalThis.fetch = mock((_url: string | URL, init?: RequestInit) => {
-    calls.push({ init });
-    return new Response("OK");
-  }) as typeof fetch;
-  const handlers = new Map<string, Handler>();
-  const strapi = createStrapi(handlers, new Map());
-  strapi.contentType = () => ({
-    attributes: {
-      featured: { type: "relation", relation: "morphToOne" },
-      related: { type: "relation", relation: "morphToMany" },
-    },
-  });
-  strapi.contentTypes = {
-    "api::article.article": {
+    const { parseStrapiItemData } =
+      await import("../../../../service/integrations/src/strapi/strapi-items");
+    const calls: { init?: RequestInit }[] = [];
+    globalThis.fetch = mock((_url: string | URL, init?: RequestInit) => {
+      calls.push({ init });
+      return new Response("OK");
+    }) as typeof fetch;
+    const handlers = new Map<string, Handler>();
+    const strapi = createStrapi(handlers, new Map());
+    strapi.contentType = () => ({
       attributes: {
-        featuredPages: { target: "api::page.page", morphBy: "featured" },
-        relatedPages: { target: "api::page.page", morphBy: "related" },
-      },
-    },
-  };
-  plugin().bootstrap({ strapi });
-  await waitForCalls(calls, 1);
-  for (const discriminator of [undefined, "api::article.article"]) {
-    const relation = { id: 1, documentId: "same", __type: discriminator };
-    const entry = {
-      id: 10,
-      documentId: "page",
-      createdAt: "2026-01-01T00:00:00Z",
-      updatedAt: "2026-01-01T00:00:00Z",
-      featured: relation,
-      related: [relation],
-    };
-    await handlers.get("entry.update")?.({ uid: "api::page.page", entry });
-    const payload = JSON.parse(String(calls.at(-1)?.init?.body));
-    const pull = parseStrapiItemData(entry, {
-      collection: 0,
-      baseUrl: "",
-      localized: false,
-      includeDrafts: true,
-      relationTargets: {
-        featured: ["api::article.article"],
-        related: ["api::article.article"],
+        featured: { type: "relation", relation: "morphToOne" },
+        related: { type: "relation", relation: "morphToMany" },
       },
     });
-    expect(payload.properties.featured).toBe(pull.props.featured);
-    expect(payload.properties.related).toEqual(pull.props.related);
-    expect(payload.properties.featured).toBe(Buffer.from("same").toString("base64url"));
-  }
-});
+    strapi.contentTypes = {
+      "api::article.article": {
+        attributes: {
+          featuredPages: { target: "api::page.page", morphBy: "featured" },
+          relatedPages: { target: "api::page.page", morphBy: "related" },
+        },
+      },
+    };
+    plugin().bootstrap({ strapi });
+    await waitForCalls(calls, 1);
+    for (const discriminator of [undefined, "api::article.article"]) {
+      const relation = { id: 1, documentId: "same", __type: discriminator };
+      const entry = {
+        id: 10,
+        documentId: "page",
+        createdAt: "2026-01-01T00:00:00Z",
+        updatedAt: "2026-01-01T00:00:00Z",
+        featured: relation,
+        related: [relation],
+      };
+      await handlers.get("entry.update")?.({ uid: "api::page.page", entry });
+      const payload = JSON.parse(String(calls.at(-1)?.init?.body));
+      const pull = parseStrapiItemData(entry, {
+        collection: 0,
+        baseUrl: "",
+        localized: false,
+        includeDrafts: true,
+        relationTargets: {
+          featured: ["api::article.article"],
+          related: ["api::article.article"],
+        },
+      });
+      expect(payload.properties.featured).toBe(pull.props.featured);
+      expect(payload.properties.related).toEqual(pull.props.related);
+      expect(payload.properties.featured).toBe(Buffer.from("same").toString("base64url"));
+    }
+  },
+);
 
 function createStrapi(handlers: Map<string, Handler>, values: Map<string, unknown>): Strapi {
   return {

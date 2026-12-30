@@ -155,8 +155,9 @@ const { meta } = page;
 
 ## Typed queries
 
-Generate types and pass `ContfuCollections` as the client generic so collection names, props,
-filters, and sorts are all type-checked:
+Generate types and pass the exported `contract` token to your query client. Passing `contract`
+automatically infers `ContfuCollections` and pins every query (including cross-collection
+relations) to those exact collection schema versions:
 
 ```bash
 contfu integrations types <app-integration-id> > src/types/contfu.ts
@@ -164,24 +165,25 @@ contfu integrations types <app-integration-id> > src/types/contfu.ts
 
 ```ts
 import { contfuClient } from "@contfu/client";
-import type { ContfuCollections } from "./types/contfu";
+import { contract } from "./types/contfu";
 
 const basicAuth = process.env.CONTFU_BASIC_AUTH;
-export const cq = contfuClient<ContfuCollections>(
-  process.env.CONTFU_SERVER_URL!,
-  undefined,
-  basicAuth ? { basicAuth } : {},
-);
+export const cq = contfuClient(process.env.CONTFU_SERVER_URL!, undefined, {
+  contract,
+  ...(basicAuth ? { basicAuth } : {}),
+});
 
 // `"blogPost"` is checked against ContfuCollections; `p.title` is typed.
 const posts = await cq("blogPost", { filter: (p) => cq.like(p.title, "%release%") });
 ```
 
-The embedded client is generic the same way: `contfu<ContfuCollections>()`.
+The embedded client works the same way: `contfu({ contract })`. Passing `ContfuCollections` as
+a type generic without `contract` remains supported for unpinned queries that always read the
+latest local collection version.
 
 Regenerate types after changing collections, mappings, or [active
 locales](./i18n.md#active-locales). See [Collections → Generated
-types](./collections.md#generated-types).
+types](./collections.md#generated-types--versioned-contracts).
 
 ## A shared module, not per-call clients
 

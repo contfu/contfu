@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0] - 2026-12-30
+
+### Added
+
+- Add additive-safe versioned collection contracts (`defineContract`, `ContfuContract`, `CONTFU_CONTRACT_HEADER`, header serialization/parsing, and `isBreakingSchemaChange`) and emit typed `contract` tokens in `generateApplicationIntegrationTypes`
+- Extend `COLLECTION_SCHEMA` wire tuples with an optional `schemaVersion` slot
+
 ## [0.5.6] - 2026-12-05
 
 ### Changed

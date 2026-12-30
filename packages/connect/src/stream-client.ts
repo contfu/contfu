@@ -1,5 +1,11 @@
-import type { RefTargets, ComponentSchema } from "@contfu/core";
-import { isItemIdentity, type ItemIdentity } from "@contfu/core";
+import type { RefTargets, ComponentSchema, ContractVersionMap } from "@contfu/core";
+import {
+  CONTFU_CONTRACT_HEADER,
+  isItemIdentity,
+  isValidSchemaVersion,
+  serializeContractHeader,
+  type ItemIdentity,
+} from "@contfu/core";
 import {
   ClientEventType,
   isComponentCatalogVersion,
@@ -63,6 +69,7 @@ export type SchemaEvent = {
   collection: string;
   displayName: string;
   schema: CollectionSchema;
+  schemaVersion?: number;
   refTargets?: RefTargets;
   components?: ComponentSchema[];
   catalogVersion?: import("@contfu/core").ComponentCatalogVersion;
@@ -163,6 +170,8 @@ type BaseOpts = {
   initialReconnectDelay?: number;
   /** Yield command result events (default: true). Internal command result handling still runs. */
   commandResults?: boolean;
+  /** Active application contract versions reported to Contfu on connect. */
+  contract?: Readonly<ContractVersionMap>;
 };
 
 export type FileLease = { url: string; expiresAt: number };
@@ -390,7 +399,12 @@ async function* streamEvents(
       let connectedAt: number | undefined;
 
       try {
-        const opened = await openDefaultTransportConnection(syncEndpoint, key, SYNC_TRANSPORT);
+        const opened = await openDefaultTransportConnection(
+          syncEndpoint,
+          key,
+          SYNC_TRANSPORT,
+          opts.contract,
+        );
         connection = opened.connection;
         activeTransport = opened.transport;
         state.setCurrentConnection(connection);
@@ -587,34 +601,41 @@ async function openDefaultTransportConnection(
   syncEndpoint: string,
   key: Buffer,
   transport: StreamTransport,
+  contract?: Readonly<ContractVersionMap>,
 ): Promise<{ transport: StreamTransport; connection: TransportConnection }> {
   if (transport === "http") {
     return {
       transport: "http",
-      connection: await openHttpConnection(syncEndpoint, key),
+      connection: await openHttpConnection(syncEndpoint, key, contract),
     };
   }
 
   try {
     return {
       transport: "websocket",
-      connection: await openWebSocketConnection(syncEndpoint, key),
+      connection: await openWebSocketConnection(syncEndpoint, key, contract),
     };
   } catch {
     return {
       transport: "http",
-      connection: await openHttpConnection(syncEndpoint, key),
+      connection: await openHttpConnection(syncEndpoint, key, contract),
     };
   }
 }
 
-async function openHttpConnection(syncEndpoint: string, key: Buffer): Promise<TransportConnection> {
-  const syncUrl = buildSyncUrl(syncEndpoint, key);
+async function openHttpConnection(
+  syncEndpoint: string,
+  key: Buffer,
+  contract?: Readonly<ContractVersionMap>,
+): Promise<TransportConnection> {
+  const syncUrl = buildSyncUrl(syncEndpoint, key, contract);
   const ackEndpoint = buildAckUrl(syncEndpoint, key);
   const commandEndpoint = buildCommandUrl(syncEndpoint, key);
-  const response = await fetch(syncUrl, {
-    headers: { Accept: "text/event-stream" },
-  });
+  const headers: Record<string, string> = { Accept: "text/event-stream" };
+  if (contract && Object.keys(contract).length > 0) {
+    headers[CONTFU_CONTRACT_HEADER] = serializeContractHeader(contract);
+  }
+  const response = await fetch(syncUrl, { headers });
 
   if (!response.ok) {
     if (
@@ -726,8 +747,9 @@ function isExpectedHttpStreamCloseError(err: unknown): boolean {
 async function openWebSocketConnection(
   syncEndpoint: string,
   key: Buffer,
+  contract?: Readonly<ContractVersionMap>,
 ): Promise<TransportConnection> {
-  const wsUrl = buildWebSocketUrl(syncEndpoint, key);
+  const wsUrl = buildWebSocketUrl(syncEndpoint, key, contract);
   // Register handlers before awaiting open or yielding STREAM_CONNECTED.
   // Otherwise an immediate identity prelude can be dropped before events()
   // starts, leaving a known store unguarded during payload unavailability.
@@ -826,15 +848,26 @@ async function sendAck(url: string): Promise<void> {
   }
 }
 
-function buildSyncUrl(endpoint: string, key: Buffer): string {
+function buildSyncUrl(
+  endpoint: string,
+  key: Buffer,
+  contract?: Readonly<ContractVersionMap>,
+): string {
   const params = new URLSearchParams();
   params.set("key", key.toString("base64url"));
+  if (contract && Object.keys(contract).length > 0) {
+    params.set("contract", serializeContractHeader(contract));
+  }
   const separator = endpoint.includes("?") ? "&" : "?";
   return `${endpoint}${separator}${params.toString()}`;
 }
 
-function buildWebSocketUrl(endpoint: string, key: Buffer): string {
-  const httpUrl = new URL(buildSyncUrl(endpoint, key));
+function buildWebSocketUrl(
+  endpoint: string,
+  key: Buffer,
+  contract?: Readonly<ContractVersionMap>,
+): string {
+  const httpUrl = new URL(buildSyncUrl(endpoint, key, contract));
   httpUrl.protocol = httpUrl.protocol === "https:" ? "wss:" : "ws:";
   return httpUrl.toString();
 }
@@ -969,17 +1002,22 @@ function fromWireEvent(
         refTargets,
         components,
         catalogVersion,
+        maybeSchemaVersion,
       ] = wireEvent;
       const index = typeof maybeHashOrIndex === "number" ? maybeHashOrIndex : maybeIndex;
       if (typeof index !== "number") {
         console.warn("Ignoring COLLECTION_SCHEMA event without sync index");
         return null;
       }
+      const schemaVersion = isValidSchemaVersion(maybeSchemaVersion)
+        ? maybeSchemaVersion
+        : undefined;
       return {
         type: EventType.COLLECTION_SCHEMA,
         collection,
         displayName,
         schema,
+        ...(schemaVersion === undefined ? {} : { schemaVersion }),
         i18n: i18n ?? undefined,
         refTargets,
         ...(components == null ? {} : { components }),

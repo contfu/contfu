@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- Parse `schemaVersion` from `COLLECTION_SCHEMA` wire events and report the active application `contract` (`X-Contfu-Contract` / `?contract=`) when opening sync streams
+
 ## [0.1.16] - 2026-12-05
 
 ### Added

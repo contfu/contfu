@@ -10,7 +10,9 @@ import { parse } from "../../infra/filter/parser";
 import {
   QueryResultArray,
   formatPlainDateResults,
+  isValidSchemaVersion,
   type CollectionSchema,
+  type ContractVersionMap,
   type QueryOptions,
   type SortOption,
 } from "@contfu/core";
@@ -30,6 +32,7 @@ type SelectableFieldMap = QuerySystemFields & Record<string, unknown>;
 type DbRow = {
   id: number;
   collectionName: string;
+  version: number;
   props: unknown;
   locale: string | null;
   changedAt: number;
@@ -77,36 +80,98 @@ function keyJsonExpr(keyField: string): SQL {
   return sql`json_extract(${itemsTable.props}, ${"$." + keyField})`;
 }
 
-function extractCollectionName(filter: string | undefined): string | undefined {
-  if (!filter) return undefined;
-  const match = filter.match(/\$collection\s*=\s*"([^"]+)"/);
-  return match?.[1];
+function extractCollectionNameFromAst(
+  ast: ReturnType<typeof parse> | undefined,
+): string | undefined {
+  if (!ast) return undefined;
+  switch (ast.kind) {
+    case "comparison":
+      if (ast.field === "$collection" && ast.op === "=" && typeof ast.value === "string") {
+        return ast.value;
+      }
+      return undefined;
+    case "group":
+      return extractCollectionNameFromAst(ast.expr);
+    case "and":
+      return extractCollectionNameFromAst(ast.left) ?? extractCollectionNameFromAst(ast.right);
+    case "or":
+    case "function":
+      return undefined;
+  }
+}
+
+function resolveCollectionVersion(
+  collection: string | undefined,
+  contract: Readonly<ContractVersionMap> | undefined,
+  ctx: typeof defaultDb,
+): number | undefined {
+  if (!collection) return undefined;
+  const requested = contract?.[collection];
+  const latest = ctx
+    .select({ version: collectionsTable.version })
+    .from(collectionsTable)
+    .where(eq(collectionsTable.name, collection))
+    .orderBy(desc(collectionsTable.version))
+    .limit(1)
+    .get();
+  if (!latest) return undefined;
+  if (!isValidSchemaVersion(requested) || requested >= latest.version) {
+    return latest.version;
+  }
+
+  const pinned = ctx
+    .select({ version: collectionsTable.version })
+    .from(collectionsTable)
+    .where(and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)))
+    .get();
+  if (!pinned) return latest.version;
+
+  try {
+    ctx
+      .update(collectionsTable)
+      .set({ lastAccessedAt: Date.now() })
+      .where(and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)))
+      .run();
+  } catch {
+    // Read-only SQLite replicas cannot update lastAccessedAt; reads still succeed.
+  }
+  return requested;
 }
 
 function resolveI18nPlan(
   options: QueryOptions,
   ctx: typeof defaultDb,
+  ast: ReturnType<typeof parse> | undefined,
+  collection: string | undefined,
   appI18n?: ClientI18nConfig,
   scope?: LocaleScope,
-): { plan?: I18nQueryPlan; ast?: ReturnType<typeof parse> } {
-  const collection = extractCollectionName(options.filter);
-  let ast: ReturnType<typeof parse> | undefined;
-  let suppressImplicit = false;
+  resolvedVersion?: number,
+): I18nQueryPlan | undefined {
+  const suppressImplicit = ast ? filterReferencesLocale(ast) : false;
 
-  if (options.filter) {
-    ast = parse(tokenize(options.filter));
-    suppressImplicit = filterReferencesLocale(ast);
-  }
+  if (!collection) return undefined;
 
-  if (!collection) return { ast };
+  const row =
+    resolvedVersion !== undefined
+      ? ctx
+          .select({ i18n: collectionsTable.i18n })
+          .from(collectionsTable)
+          .where(
+            and(
+              eq(collectionsTable.name, collection),
+              eq(collectionsTable.version, resolvedVersion),
+            ),
+          )
+          .get()
+      : ctx
+          .select({ i18n: collectionsTable.i18n })
+          .from(collectionsTable)
+          .where(eq(collectionsTable.name, collection))
+          .orderBy(desc(collectionsTable.version))
+          .limit(1)
+          .get();
 
-  const row = ctx
-    .select({ i18n: collectionsTable.i18n })
-    .from(collectionsTable)
-    .where(eq(collectionsTable.name, collection))
-    .get();
-
-  const plan = buildI18nQueryPlan({
+  return buildI18nQueryPlan({
     collection,
     collectionI18n: row?.i18n ?? undefined,
     appI18n,
@@ -115,16 +180,32 @@ function resolveI18nPlan(
     fallback: options.fallback,
     suppressImplicit,
   });
-
-  return { plan, ast };
 }
 
 function buildWhere(
   options: QueryOptions,
   ast?: ReturnType<typeof parse>,
   i18nPlan?: I18nQueryPlan,
+  resolvedVersion?: number,
+  activeVersionByCollection?: ReadonlyMap<string, number>,
+  pinnedCollections?: ReadonlyMap<string, number>,
 ): SQL | undefined {
   const conditions: SQL[] = [];
+
+  if (resolvedVersion !== undefined) {
+    conditions.push(eq(itemsTable.version, resolvedVersion));
+  } else if (pinnedCollections && pinnedCollections.size > 0) {
+    const cases = [...pinnedCollections.entries()].map(
+      ([name, version]) => sql`WHEN ${name} THEN ${version}`,
+    );
+    conditions.push(
+      sql`${itemsTable.version} = CASE ${itemsTable.collection} ${sql.join(cases, sql` `)} ELSE (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection}) END`,
+    );
+  } else {
+    conditions.push(
+      sql`${itemsTable.version} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection})`,
+    );
+  }
 
   if (options.onlyDeleted) {
     conditions.push(isNotNull(itemsTable.deletedAt));
@@ -133,7 +214,7 @@ function buildWhere(
   }
 
   if (ast) {
-    conditions.push(compileFilter(ast));
+    conditions.push(compileFilter(ast, activeVersionByCollection));
   }
 
   if (options.search) {
@@ -226,33 +307,77 @@ export function findItems(
   ctx = defaultDb,
   appI18n?: ClientI18nConfig,
   scope?: LocaleScope,
+  contract?: Readonly<ContractVersionMap>,
 ): QueryResult {
   const limit = Math.max(1, options.limit ?? DEFAULT_LIMIT);
   const offset = Math.max(0, options.offset ?? 0);
 
-  const { plan: i18nPlan, ast } = resolveI18nPlan(options, ctx, appI18n, scope);
-  const where = buildWhere(options, ast, i18nPlan);
-  const orderBy = buildOrderBy(options.sort);
+  const ast = options.filter ? parse(tokenize(options.filter)) : undefined;
+  const collectionName = extractCollectionNameFromAst(ast);
+  const resolvedVersion = resolveCollectionVersion(collectionName, contract, ctx);
 
   const explicitIncludeContent = options.include?.includes("content");
 
   const contentCollections = new Set<string>();
   const schemas = new Map<string, CollectionSchema>();
+  const activeVersionByCollection = new Map<string, number>();
+  const latestVersionByCollection = new Map<string, number>();
   const schemaRows = ctx
-    .select({ name: collectionsTable.name, schema: collectionsTable.schema })
+    .select({
+      name: collectionsTable.name,
+      version: collectionsTable.version,
+      schema: collectionsTable.schema,
+    })
     .from(collectionsTable)
+    .orderBy(asc(collectionsTable.version))
     .all();
   for (const row of schemaRows) {
+    latestVersionByCollection.set(row.name, row.version);
+    const pinned = contract?.[row.name];
+    if (isValidSchemaVersion(pinned) && row.version > pinned) continue;
+    activeVersionByCollection.set(row.name, row.version);
     if (row.schema && typeof row.schema === "object") schemas.set(row.name, row.schema);
     if (row.schema && typeof row.schema === "object" && "$content" in row.schema) {
       contentCollections.add(row.name);
+    } else {
+      contentCollections.delete(row.name);
     }
   }
+
+  const pinnedCollections = new Map<string, number>();
+  if (contract && resolvedVersion === undefined) {
+    for (const [name, version] of activeVersionByCollection) {
+      const latest = latestVersionByCollection.get(name);
+      if (latest !== undefined && version < latest) {
+        pinnedCollections.set(name, version);
+      }
+    }
+  }
+
+  const i18nPlan = resolveI18nPlan(
+    options,
+    ctx,
+    ast,
+    collectionName,
+    appI18n,
+    scope,
+    resolvedVersion,
+  );
+  const where = buildWhere(
+    options,
+    ast,
+    i18nPlan,
+    resolvedVersion,
+    activeVersionByCollection,
+    pinnedCollections,
+  );
+  const orderBy = buildOrderBy(options.sort);
 
   const includeContentColumn = explicitIncludeContent || contentCollections.size > 0;
   const selectColumns = {
     id: itemsTable.id,
     collectionName: itemsTable.collection,
+    version: itemsTable.version,
     props: itemsTable.props,
     locale: itemsTable.locale,
     changedAt: itemsTable.changedAt,
@@ -336,11 +461,25 @@ export function findItems(
 
   const includes = options.include?.filter((i) => i !== "content") ?? [];
   if (includes.length > 0) {
-    resolveIncludes(data, includes, ctx, { filesBasePath: options.filesBasePath });
+    resolveIncludes(data, includes, ctx, {
+      filesBasePath: options.filesBasePath,
+      contract,
+    });
   }
 
   if (options.with && Object.keys(options.with).length > 0) {
-    resolveRelations(data, options.with, findItems, ctx, 0, [], options.plainDatesAs);
+    const findRelationItems = (relOpts: QueryOptions, relCtx = ctx) =>
+      findItems(relOpts, relCtx, appI18n, scope, contract);
+    resolveRelations(
+      data,
+      options.with,
+      findRelationItems,
+      ctx,
+      0,
+      [],
+      options.plainDatesAs,
+      contract,
+    );
   }
 
   const projected = data.map((item, index) =>

@@ -11,11 +11,13 @@ import {
   blob,
   check,
   customType,
+  foreignKey,
   index,
   integer,
   primaryKey,
   sqliteTable,
   text,
+  unique,
 } from "drizzle-orm/sqlite-core";
 
 const scopedItemId = customType<{ data: ItemIdentity; driverData: string }>({
@@ -28,14 +30,23 @@ const scopedItemId = customType<{ data: ItemIdentity; driverData: string }>({
   },
 });
 
-export const collectionsTable = sqliteTable("collections", {
-  name: text().primaryKey(),
-  displayName: text().notNull(),
-  schema: blob({ mode: "json" }).notNull().$type<CollectionSchema>(),
-  refTargets: blob({ mode: "json" }).$type<RefTargets>(),
-  components: blob({ mode: "json" }).$type<ComponentSchema[]>(),
-  i18n: blob({ mode: "json" }).$type<EffectiveCollectionI18nConfig | null>(),
-});
+export const collectionsTable = sqliteTable(
+  "collections",
+  {
+    name: text().notNull(),
+    version: integer().notNull().default(1),
+    displayName: text().notNull(),
+    schema: blob({ mode: "json" }).notNull().$type<CollectionSchema>(),
+    refTargets: blob({ mode: "json" }).$type<RefTargets>(),
+    components: blob({ mode: "json" }).$type<ComponentSchema[]>(),
+    i18n: blob({ mode: "json" }).$type<EffectiveCollectionI18nConfig | null>(),
+    lastAccessedAt: integer().notNull().default(0),
+  },
+  (table) => [
+    primaryKey({ columns: [table.name, table.version] }),
+    index("idx_collections_last_accessed").on(table.lastAccessedAt),
+  ],
+);
 
 /** One application catalog per store. Namespace/epoch changes require a separate store. */
 export const componentCatalogTable = sqliteTable(
@@ -55,11 +66,9 @@ export const itemsTable = sqliteTable(
     id: integer().notNull(),
     identity: scopedItemId()
       .notNull()
-      .generatedAlwaysAs(sql`json_array(collection, id)`)
-      .unique(),
-    collection: text()
-      .notNull()
-      .references(() => collectionsTable.name, { onUpdate: "cascade" }),
+      .generatedAlwaysAs(sql`json_array(collection, id)`),
+    collection: text().notNull(),
+    version: integer().notNull().default(1),
     props: blob({ mode: "json" }).$type<Record<string, unknown>>(),
     locale: text(),
     content: blob({ mode: "json" }).$type<Block[] | null>(),
@@ -67,8 +76,16 @@ export const itemsTable = sqliteTable(
     deletedAt: integer(),
   },
   (table) => [
-    primaryKey({ columns: [table.collection, table.id] }),
+    primaryKey({ columns: [table.collection, table.version, table.id] }),
+    unique("items_identity_version_unique").on(table.identity, table.version),
+    foreignKey({
+      columns: [table.collection, table.version],
+      foreignColumns: [collectionsTable.name, collectionsTable.version],
+    })
+      .onUpdate("cascade")
+      .onDelete("cascade"),
     index("idx_items_collection").on(table.collection),
+    index("idx_items_collection_version").on(table.collection, table.version),
     index("idx_items_locale").on(table.locale),
     index("idx_items_changedAt").on(table.changedAt),
     index("idx_items_deletedAt").on(table.deletedAt),
@@ -84,13 +101,18 @@ export const internalLinkTable = sqliteTable(
   {
     id: integer().primaryKey(),
     prop: text(),
-    from: scopedItemId()
-      .notNull()
-      .references(() => itemsTable.identity, { onDelete: "cascade", onUpdate: "cascade" }),
+    from: scopedItemId().notNull(),
+    fromVersion: integer().notNull().default(1),
     to: scopedItemId().notNull(),
   },
   (table) => [
-    index("idx_internal_links_from").on(table.from, table.to),
+    foreignKey({
+      columns: [table.from, table.fromVersion],
+      foreignColumns: [itemsTable.identity, itemsTable.version],
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    index("idx_internal_links_from").on(table.from, table.fromVersion, table.to),
     index("idx_internal_links_to").on(table.to),
   ],
 );
@@ -102,12 +124,19 @@ export const externalLinkTable = sqliteTable(
   "external_links",
   {
     id: integer().primaryKey(),
-    from: scopedItemId()
-      .notNull()
-      .references(() => itemsTable.identity, { onDelete: "cascade", onUpdate: "cascade" }),
+    from: scopedItemId().notNull(),
+    fromVersion: integer().notNull().default(1),
     url: text().notNull(),
   },
-  (table) => [index("idx_external_links_from").on(table.from)],
+  (table) => [
+    foreignKey({
+      columns: [table.from, table.fromVersion],
+      foreignColumns: [itemsTable.identity, itemsTable.version],
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+    index("idx_external_links_from").on(table.from, table.fromVersion),
+  ],
 );
 
 export type DbExternalItemLink = typeof externalLinkTable.$inferSelect;
@@ -156,14 +185,21 @@ export type NewMediaMaster = typeof mediaMasterTable.$inferInsert;
 export const itemFileTable = sqliteTable(
   "item_files",
   {
-    itemId: scopedItemId()
-      .notNull()
-      .references(() => itemsTable.identity, { onDelete: "cascade", onUpdate: "cascade" }),
+    itemId: scopedItemId().notNull(),
+    itemVersion: integer().notNull().default(1),
     fileId: blob({ mode: "buffer" })
       .notNull()
       .references(() => fileTable.id, { onDelete: "cascade" }),
   },
-  (table) => [primaryKey({ columns: [table.itemId, table.fileId] })],
+  (table) => [
+    primaryKey({ columns: [table.itemId, table.itemVersion, table.fileId] }),
+    foreignKey({
+      columns: [table.itemId, table.itemVersion],
+      foreignColumns: [itemsTable.identity, itemsTable.version],
+    })
+      .onDelete("cascade")
+      .onUpdate("cascade"),
+  ],
 );
 
 export const mediaVariantTable = sqliteTable(

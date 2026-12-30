@@ -39,7 +39,10 @@ function compileValue(field: string, value: string | number | boolean | null | I
   return sql`${value}`;
 }
 
-export function compileFilter(ast: FilterAST): SQL {
+export function compileFilter(
+  ast: FilterAST,
+  activeVersionByCollection?: ReadonlyMap<string, number>,
+): SQL {
   switch (ast.kind) {
     case "comparison": {
       const col = getColumn(ast.field);
@@ -55,18 +58,24 @@ export function compileFilter(ast: FilterAST): SQL {
         const propCondition = prop
           ? sql`${internalLinkTable.prop} = ${prop}`
           : sql`${internalLinkTable.prop} IS NULL`;
-        return sql`EXISTS (SELECT 1 FROM ${internalLinkTable} WHERE ${internalLinkTable.from} = ${itemsTable.identity} AND ${propCondition} AND ${internalLinkTable.to} = ${itemIdentityKey(ast.value)})`;
+        return sql`EXISTS (SELECT 1 FROM ${internalLinkTable} WHERE ${internalLinkTable.from} = ${itemsTable.identity} AND ${internalLinkTable.fromVersion} = ${itemsTable.version} AND ${propCondition} AND ${internalLinkTable.to} = ${itemIdentityKey(ast.value)})`;
       }
       if (ast.name === "linkedFrom") {
         if (!isItemIdentity(ast.value)) {
           throw new Error("linkedFrom requires a source item ID");
         }
         const prop = ast.args[0];
+        const sourceCollection = ast.value[0];
         const sourceId = itemIdentityKey(ast.value);
         const propCondition = prop
           ? sql`${internalLinkTable.prop} = ${prop}`
           : sql`${internalLinkTable.prop} IS NULL`;
-        return sql`EXISTS (SELECT 1 FROM ${internalLinkTable} WHERE ${internalLinkTable.to} = ${itemsTable.identity} AND ${propCondition} AND ${internalLinkTable.from} = ${sourceId})`;
+        const pinnedSourceVersion = activeVersionByCollection?.get(sourceCollection);
+        const versionCondition =
+          pinnedSourceVersion !== undefined
+            ? sql`${internalLinkTable.fromVersion} = ${pinnedSourceVersion}`
+            : sql`${internalLinkTable.fromVersion} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${sourceCollection})`;
+        return sql`EXISTS (SELECT 1 FROM ${internalLinkTable} WHERE ${internalLinkTable.to} = ${itemsTable.identity} AND ${propCondition} AND ${internalLinkTable.from} = ${sourceId} AND ${versionCondition})`;
       }
       const fn = FUNCTION_MAP[ast.name];
       if (!fn) throw new Error(`Unknown function: ${ast.name}`);
@@ -75,34 +84,44 @@ export function compileFilter(ast: FilterAST): SQL {
     }
 
     case "and":
-      return and(compileFilter(ast.left), compileFilter(ast.right))!;
+      return and(
+        compileFilter(ast.left, activeVersionByCollection),
+        compileFilter(ast.right, activeVersionByCollection),
+      )!;
 
     case "or":
-      return or(compileFilter(ast.left), compileFilter(ast.right))!;
+      return or(
+        compileFilter(ast.left, activeVersionByCollection),
+        compileFilter(ast.right, activeVersionByCollection),
+      )!;
 
     case "group":
-      return compileFilter(ast.expr);
+      return compileFilter(ast.expr, activeVersionByCollection);
   }
-}
-
-function isSql(v: unknown): v is SQL {
-  return typeof v === "object" && v !== null && "queryChunks" in v;
 }
 
 function compileComparison(
   field: string,
   col: SQL,
   op: string,
-  value: string | number | boolean | null | ItemIdentity | SQL,
+  value: string | number | boolean | null | ItemIdentity,
 ): SQL {
-  const val = isSql(value) ? value : compileValue(field, value);
+  if (op === "?=") {
+    return sql`EXISTS (SELECT 1 FROM json_each(${col}) WHERE json_each.value = ${compileValue(field, value)})`;
+  }
+
+  if (value === null) {
+    if (op === "=") return sql`${col} IS NULL`;
+    if (op === "!=") return sql`${col} IS NOT NULL`;
+    throw new Error(`Operator '${op}' cannot be used with null`);
+  }
+
+  const val = compileValue(field, value);
 
   switch (op) {
     case "=":
-      if (value === null) return sql`${col} IS NULL`;
       return eq(col, val);
     case "!=":
-      if (value === null) return sql`${col} IS NOT NULL`;
       return ne(col, val);
     case ">":
       return gt(col, val);
@@ -116,8 +135,6 @@ function compileComparison(
       return like(col, sql`${"%" + (value as string) + "%"}`);
     case "!~":
       return not(like(col, sql`${"%" + (value as string) + "%"}`))!;
-    case "?=":
-      return sql`EXISTS (SELECT 1 FROM json_each(${col}) WHERE value = ${val})`;
     default:
       throw new Error(`Unknown operator: ${op}`);
   }

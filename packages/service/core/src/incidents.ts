@@ -24,6 +24,10 @@ export const IncidentResolutionActionKind = defineStringEnum({
   RedeliverTargetDelivery: "redeliver_target_delivery",
   /** Removes a source-unavailable incident whose item no longer exists. */
   CloseObsoleteIncident: "close_obsolete_incident",
+  /** Updates mappings on a flow to repair a schema/validation incompatibility. */
+  UpdateFlowMappings: "update_flow_mappings",
+  /** Updates source filters on a flow to repair invalid filters or exclude invalid items. */
+  UpdateFlowFilters: "update_flow_filters",
 });
 
 export type IncidentResolutionActionKind = EnumValue<typeof IncidentResolutionActionKind>;
@@ -60,6 +64,10 @@ export interface IncidentResolutionAction {
     /** Immutable delivery snapshot bound by the acknowledgement. */
     changedAt?: number;
     deleted?: boolean;
+    /** Target flow id for UpdateFlowMappings / UpdateFlowFilters actions. */
+    flowId?: string;
+    mappings?: MappingRule[];
+    filters?: Filter[];
   };
   /** Human-readable scope is informational; operation is the executable contract. */
   description: string;

@@ -11,6 +11,7 @@ import {
   getItemById,
   getTypeGenerationInputs,
   listCollections,
+  pruneStaleCollectionVersions,
   queryItems,
   createRuntimeEventMonitor,
   createDatabaseClient,
@@ -21,7 +22,11 @@ import {
   type SyncEvent,
 } from "@contfu/contfu";
 import {
+  CONTFU_CONTRACT_HEADER,
   generateApplicationIntegrationTypes,
+  isValidSchemaVersion,
+  parseContractHeader,
+  type ContractVersionMap,
   type IncludeOption,
   type QueryOptions,
   type WithClause,
@@ -215,7 +220,39 @@ function hasI18nConfig(i18n: ServerI18nOptions): boolean {
   return i18n.defaultLocale !== undefined || i18n.fallback !== undefined;
 }
 
-function findItemsWithServerI18n(options: QueryOptions, i18n: ServerI18nOptions) {
+function extractRequestContract(
+  request: Request,
+  params: URLSearchParams,
+  collectionName?: string,
+): ContractVersionMap | undefined {
+  const fromHeader = parseContractHeader(request.headers.get(CONTFU_CONTRACT_HEADER));
+  const fromParam = parseContractHeader(params.get("contract"));
+  const base = fromHeader ?? fromParam;
+
+  const vParam = params.get("v");
+  if (collectionName && vParam && /^\d+$/.test(vParam)) {
+    const version = Number.parseInt(vParam, 10);
+    if (isValidSchemaVersion(version)) {
+      return { ...base, [collectionName]: version };
+    }
+  }
+  return base;
+}
+
+function findItemsWithServerI18n(
+  options: QueryOptions,
+  i18n: ServerI18nOptions,
+  contract?: ContractVersionMap,
+) {
+  if (contract) {
+    return findItems(
+      options,
+      undefined,
+      hasI18nConfig(i18n) ? i18n : undefined,
+      undefined,
+      contract,
+    );
+  }
   if (!hasI18nConfig(i18n)) return findItems(options);
   return findItems(options, undefined, i18n);
 }
@@ -243,8 +280,13 @@ function createItemsHandler(i18n: ServerI18nOptions) {
     if ("error" in query) {
       return text(query.error, 400);
     }
+    const contract = extractRequestContract(request, url.searchParams);
     return json(
-      findItemsWithServerI18n(applyI18nDefaults(query.options, url.searchParams, i18n), i18n),
+      findItemsWithServerI18n(
+        applyI18nDefaults(query.options, url.searchParams, i18n),
+        i18n,
+        contract,
+      ),
     );
   };
 }
@@ -258,11 +300,12 @@ function createCollectionItemsHandler(i18n: ServerI18nOptions) {
       return text(query.error, 400);
     }
     const options = applyI18nDefaults(query.options, url.searchParams, i18n);
+    const contract = extractRequestContract(request, url.searchParams, name);
     const collectionFilter = `$collection = ${JSON.stringify(name)}`;
     options.filter = options.filter
       ? `${collectionFilter} && (${options.filter})`
       : collectionFilter;
-    return json(findItemsWithServerI18n(options, i18n));
+    return json(findItemsWithServerI18n(options, i18n, contract));
   };
 }
 
@@ -280,6 +323,8 @@ function handleItemById(request: RouteRequest) {
   if ("error" in query) {
     return text(query.error, 400);
   }
+  const collection = decodeURIComponent(request.params.collection);
+  const contract = extractRequestContract(request, url.searchParams, collection);
   const { include, with: withClause, includeDeleted, onlyDeleted, plainDatesAs } = query.options;
   const options: {
     include?: IncludeOption[];
@@ -287,6 +332,7 @@ function handleItemById(request: RouteRequest) {
     includeDeleted?: boolean;
     onlyDeleted?: boolean;
     plainDatesAs?: "string" | "milliseconds";
+    contract?: ContractVersionMap;
   } = {};
 
   if (include) {
@@ -299,8 +345,9 @@ function handleItemById(request: RouteRequest) {
   if (includeDeleted) options.includeDeleted = true;
   if (onlyDeleted) options.onlyDeleted = true;
   if (plainDatesAs) options.plainDatesAs = plainDatesAs;
+  if (contract) options.contract = contract;
 
-  const item = getItemById([decodeURIComponent(request.params.collection), id], options);
+  const item = getItemById([collection, id], options);
   if (!item) {
     return text("Item not found", 404);
   }
@@ -483,9 +530,13 @@ export type ServerOptions = {
   db?: string;
   port?: number;
   i18n?: ServerI18nOptions;
+  /** Grace period before pruning idle archived collection versions (ms). Default: 24h. Set 0 to disable. */
+  versionGracePeriodMs?: number;
 };
 
 const defaultPort = 3001;
+const DEFAULT_VERSION_GRACE_PERIOD_MS = 24 * 60 * 60 * 1000;
+const VERSION_GC_INTERVAL_MS = 60 * 60 * 1000;
 
 function parseEnvString(value: string | undefined): string | undefined {
   if (value === undefined || value === "") return undefined;
@@ -517,6 +568,27 @@ export function createServeOptions(opts: ServerOptions = {}) {
 
   if (process.env.CONTFU_KEY) {
     runtimeEvents.start();
+  }
+
+  const versionGracePeriodMs = opts.versionGracePeriodMs ?? DEFAULT_VERSION_GRACE_PERIOD_MS;
+  if (versionGracePeriodMs > 0) {
+    const runPrune = async () => {
+      try {
+        if (serverDatabase) {
+          const resolvedDb = await serverDatabase;
+          withDatabase(resolvedDb, () => pruneStaleCollectionVersions(versionGracePeriodMs));
+        } else {
+          pruneStaleCollectionVersions(versionGracePeriodMs);
+        }
+      } catch {
+        // Read-only or uninitialized DB; ignore background GC failures.
+      }
+    };
+    const gcTimer = setInterval(
+      () => void runPrune(),
+      Math.min(versionGracePeriodMs, VERSION_GC_INTERVAL_MS),
+    );
+    gcTimer.unref?.();
   }
 
   return {

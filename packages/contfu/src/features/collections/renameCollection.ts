@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "../../infra/db/db";
 import { collectionsTable, itemsTable, internalLinkTable } from "../../infra/db/schema";
 
@@ -27,7 +27,12 @@ export function renameCollection(
       );
       tx.update(collectionsTable)
         .set({ refTargets })
-        .where(eq(collectionsTable.name, collection.name))
+        .where(
+          and(
+            eq(collectionsTable.name, collection.name),
+            eq(collectionsTable.version, collection.version),
+          ),
+        )
         .run();
     }
     tx.update(collectionsTable)
