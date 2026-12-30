@@ -75,4 +75,36 @@ describe("generated migrations", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  test("resets a legacy pre-Drizzle database without __drizzle_migrations instead of crashing", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "contfu-migrate-legacy-"));
+    const dbPath = join(dir, "store.sqlite");
+    try {
+      const legacyClient = new Database(dbPath);
+      legacyClient.run("PRAGMA foreign_keys = ON");
+      legacyClient.run(
+        `CREATE TABLE "collections" ("name" text PRIMARY KEY, "displayName" text NOT NULL, "schema" blob NOT NULL)`,
+      );
+      legacyClient.run(
+        `CREATE TABLE "items" ("id" integer NOT NULL, "collection" text NOT NULL REFERENCES "collections"("name"))`,
+      );
+      legacyClient.run(`CREATE TABLE "sync" ("key" integer PRIMARY KEY, "index" integer NOT NULL)`);
+      legacyClient.run(
+        `INSERT INTO collections (name, displayName, schema) VALUES ('posts', 'Posts', X'7B7D')`,
+      );
+      legacyClient.run(`INSERT INTO items (id, collection) VALUES (1, 'posts')`);
+      legacyClient.run(`INSERT INTO sync (key, "index") VALUES (1, 42)`);
+      legacyClient.close();
+
+      const upgraded = await createBunDatabaseClient(dbPath);
+      expect(upgraded.select().from(collectionsTable).all()).toEqual([]);
+      upgraded
+        .insert(collectionsTable)
+        .values({ name: "articles", displayName: "Articles", schema: {} })
+        .run();
+      expect(upgraded.select().from(collectionsTable).all()).toHaveLength(1);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -11,6 +11,7 @@ import { deleteItem } from "./features/items/deleteItem";
 import { deleteOutgoingItemLinks } from "./features/items/deleteOutgoingItemLinks";
 import { extractLinks, type LinkRecord } from "./features/items/extractLinks";
 import { replacePlaceholders } from "./features/items/replacePlaceholders";
+import { getSyncIndex } from "./features/sync/getSyncIndex";
 import { setSyncIndex } from "./features/sync/setSyncIndex";
 import { configureMediaQueue } from "./features/files/mediaQueue";
 import { reconcileConfiguredMediaMasters } from "./features/files/reconcileConfiguredMediaMasters";
@@ -120,6 +121,7 @@ export async function* connect<CMap = unknown>(opts?: {
   const baseOpts = {
     ...restOpts,
     ...(applicationKey ? { key: applicationKey } : {}),
+    requestSnapshot: () => getSyncIndex() === null,
   };
 
   let snapshotCandidates: Map<string, Set<number>> | undefined;
