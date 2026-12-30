@@ -1,5 +1,12 @@
-import { isItemIdentity, PropertyType, schemaType, type ItemIdentity } from "@contfu/core";
-import { and, eq, inArray } from "drizzle-orm";
+import {
+  isItemIdentity,
+  isValidSchemaVersion,
+  PropertyType,
+  schemaType,
+  type ContractVersionMap,
+  type ItemIdentity,
+} from "@contfu/core";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { IncludeOption, PlainDateOutput, WithClause } from "@contfu/core";
 import type { ItemWithRelations } from "../../domain/query-types";
 import { db, type DbCtx } from "./db";
@@ -28,6 +35,7 @@ export function resolveRelations(
   depth = 0,
   ancestors: ItemWithRelations[] = [],
   plainDatesAs?: PlainDateOutput,
+  contract?: Readonly<ContractVersionMap>,
 ): void {
   if (items.length === 0 || depth >= MAX_DEPTH) return;
 
@@ -40,7 +48,7 @@ export function resolveRelations(
       }
       const itemAncestors = [...ancestors, item];
       const resolvedFilter = filter
-        ? substitutePlaceholders(filter, itemAncestors, ctx)
+        ? substitutePlaceholders(filter, itemAncestors, ctx, contract)
         : undefined;
 
       const result = findItems(
@@ -61,11 +69,35 @@ export function resolveRelations(
   }
 }
 
+function resolveCollectionSchemaAndVersion(
+  collectionName: string,
+  ctx: DbCtx,
+  contract?: Readonly<ContractVersionMap>,
+) {
+  const pinned = contract?.[collectionName];
+  if (isValidSchemaVersion(pinned)) {
+    const pinnedRow = ctx
+      .select({ version: collectionsTable.version, schema: collectionsTable.schema })
+      .from(collectionsTable)
+      .where(and(eq(collectionsTable.name, collectionName), eq(collectionsTable.version, pinned)))
+      .get();
+    if (pinnedRow) return pinnedRow;
+  }
+  return ctx
+    .select({ version: collectionsTable.version, schema: collectionsTable.schema })
+    .from(collectionsTable)
+    .where(eq(collectionsTable.name, collectionName))
+    .orderBy(desc(collectionsTable.version))
+    .limit(1)
+    .get();
+}
+
 function resolveLinkId(
   linkId: number,
   owner: ItemIdentity,
   prop: string,
   ctx: DbCtx,
+  fromVersion?: number,
 ): ItemIdentity | null {
   const row = ctx
     .select({ to: internalLinkTable.to })
@@ -75,6 +107,7 @@ function resolveLinkId(
         eq(internalLinkTable.id, linkId),
         eq(internalLinkTable.from, owner),
         eq(internalLinkTable.prop, prop),
+        ...(fromVersion !== undefined ? [eq(internalLinkTable.fromVersion, fromVersion)] : []),
       ),
     )
     .get();
@@ -86,6 +119,7 @@ function resolveLinkIds(
   owner: ItemIdentity,
   prop: string,
   ctx: DbCtx,
+  fromVersion?: number,
 ): ItemIdentity[] {
   if (linkIds.length === 0) return [];
   const rows = ctx
@@ -96,6 +130,7 @@ function resolveLinkIds(
         inArray(internalLinkTable.id, linkIds),
         eq(internalLinkTable.from, owner),
         eq(internalLinkTable.prop, prop),
+        ...(fromVersion !== undefined ? [eq(internalLinkTable.fromVersion, fromVersion)] : []),
       ),
     )
     .all();
@@ -108,6 +143,7 @@ function substitutePlaceholders(
   filter: string,
   ancestors: ItemWithRelations[],
   ctx: DbCtx,
+  contract?: Readonly<ContractVersionMap>,
 ): string {
   return filter.replace(/\$(\d+)\.(\$?\w+)/g, (_match, levelStr: string, path: string) => {
     const level = parseInt(levelStr, 10);
@@ -123,11 +159,9 @@ function substitutePlaceholders(
 
     if (value === null || value === undefined) return "null";
 
-    const schema = ctx
-      .select({ schema: collectionsTable.schema })
-      .from(collectionsTable)
-      .where(eq(collectionsTable.name, item.$collection))
-      .get()?.schema;
+    const collectionRow = resolveCollectionSchemaAndVersion(item.$collection, ctx, contract);
+    const schema = collectionRow?.schema;
+    const fromVersion = collectionRow?.version;
     const type = schema?.[path] == null ? undefined : schemaType(schema[path]);
 
     if (typeof value === "number") {
@@ -135,7 +169,7 @@ function substitutePlaceholders(
       // metadata. Resolve an exact owner/property match even for legacy
       // collections whose schema omitted REF; ordinary numeric props remain
       // numeric when no matching link exists.
-      const resolved = resolveLinkId(value, item.$id, path, ctx);
+      const resolved = resolveLinkId(value, item.$id, path, ctx, fromVersion);
       if (resolved !== null) return JSON.stringify(resolved);
       if (type === PropertyType.REF) return "null";
     }
@@ -147,7 +181,7 @@ function substitutePlaceholders(
       (type === PropertyType.REFS || value.some((v) => typeof v === "number"))
     ) {
       const nums = value.filter((v): v is number => typeof v === "number");
-      const resolved = resolveLinkIds(nums, item.$id, path, ctx);
+      const resolved = resolveLinkIds(nums, item.$id, path, ctx, fromVersion);
       if (resolved.length > 0 || type === PropertyType.REFS) return JSON.stringify(resolved);
     }
 

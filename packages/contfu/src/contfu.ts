@@ -19,6 +19,8 @@ import {
   notLike,
   oneOf,
   or,
+  type ContfuContract,
+  type ContractVersionMap,
 } from "@contfu/core";
 import type { ItemEvent, StreamEvent } from "@contfu/connect";
 import type { FileStore } from "./domain/files";
@@ -31,6 +33,7 @@ import type {
 } from "./domain/media";
 import type { QueryLocale, TypedContfuClient } from "./domain/query-types";
 import { findItems } from "./features/items/findItems";
+import { pruneCollectionVersionsForContract } from "./features/collections/pruneCollectionVersionsForContract";
 import { connect } from "./connect";
 import { db, withDatabase } from "./infra/db/db";
 import { handleFileRequest as handleFileRequestImpl } from "./infra/http";
@@ -61,6 +64,12 @@ export type ContfuOptions<CMap = unknown> = {
   i18n?: ClientI18nConfig<QueryLocale<CMap>>;
   /** Database used by this instance's background sync worker. */
   database?: Parameters<typeof withDatabase>[0];
+  /**
+   * Generated contract token from `contfu integrations types`.
+   * Infers `CMap`, pins reads to those collection versions, reports active versions on connect,
+   * and prunes older archived local versions on startup.
+   */
+  contract?: ContfuContract<CMap>;
 };
 
 export type SyncEvent = ItemEvent | StreamEvent;
@@ -75,9 +84,25 @@ export type ContfuInstance<CMap> = {
 export function contfu<CMap = unknown>(options: ContfuOptions<CMap> = {}): ContfuInstance<CMap> {
   const fileStore = options.fileStore ?? defaultFileStore;
   const key = options.key ?? process.env.CONTFU_KEY;
+  const targetDb = options.database ?? db;
+  const contractVersions = options.contract?.collections;
+
+  if (contractVersions && Object.keys(contractVersions).length > 0) {
+    try {
+      pruneCollectionVersionsForContract(contractVersions, targetDb);
+    } catch {
+      // Read-only SQLite replicas skip version pruning.
+    }
+  }
 
   return {
-    query: createLocalTypedClient(options.database ?? db, options.i18n, {}, options.filesBasePath),
+    query: createLocalTypedClient(
+      targetDb,
+      options.i18n,
+      {},
+      options.filesBasePath,
+      contractVersions,
+    ),
     fileStore,
     events:
       key && !options.offline
@@ -147,6 +172,7 @@ function createHotEventStream<CMap>(
           localFiles: options.localFiles ?? true,
           mediaQueueConcurrency: options.mediaQueueConcurrency ?? 2,
           commandResults: false,
+          contract: options.contract?.collections,
         })) {
           if (event.type === CommandResult.REFRESH || event.type === CommandResult.REFRESH_ALL) {
             continue;
@@ -233,6 +259,7 @@ function createLocalTypedClient<_CMap>(
   appI18n?: ClientI18nConfig<QueryLocale<_CMap>>,
   scope: LocaleScope<QueryLocale<_CMap>> = {},
   filesBasePath?: string,
+  contract?: Readonly<ContractVersionMap>,
 ): any {
   // eslint-disable-next-line typescript-eslint/require-await -- mirrors async remote API for seamless local/remote switching
   const callable = async (first?: any, second?: any) => {
@@ -252,7 +279,7 @@ function createLocalTypedClient<_CMap>(
           ? `$collection = "${collection}" && (${filter})`
           : `$collection = "${collection}"`,
       };
-      return findItems(opts, ctx, appI18n, scope);
+      return findItems(opts, ctx, appI18n, scope, contract);
     }
 
     return findItems(
@@ -260,13 +287,14 @@ function createLocalTypedClient<_CMap>(
       ctx,
       appI18n,
       scope,
+      contract,
     );
   };
 
   const withLocale = (
     locale: QueryLocale<_CMap> | false,
     fallback?: QueryLocale<_CMap> | true | false,
-  ) => createLocalTypedClient(ctx, appI18n, { locale, fallback }, filesBasePath);
+  ) => createLocalTypedClient(ctx, appI18n, { locale, fallback }, filesBasePath, contract);
 
   return Object.assign(callable, {
     all,

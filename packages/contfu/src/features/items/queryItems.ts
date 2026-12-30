@@ -241,7 +241,9 @@ export function queryItems(input: QueryItemsInput = {}, ctx = db): QueryItemsRes
   const sortField = normalizeSortField(input.sortField);
   const sortDirection = normalizeSortDirection(input.sortDirection);
 
-  const whereConditions: SQL[] = [];
+  const whereConditions: SQL[] = [
+    sql`${itemsTable.version} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection})`,
+  ];
 
   if (input.onlyDeleted) {
     whereConditions.push(isNotNull(itemsTable.deletedAt));

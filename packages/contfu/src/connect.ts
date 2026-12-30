@@ -4,7 +4,7 @@ import {
   type ItemEvent,
   type StreamEvent,
 } from "@contfu/connect";
-import { CommandResult, EventType } from "@contfu/core";
+import { CommandResult, EventType, type ContractVersionMap } from "@contfu/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { createOrUpdateItem } from "./features/items/createOrUpdateItem";
 import { deleteItem } from "./features/items/deleteItem";
@@ -24,6 +24,7 @@ import { setCollection } from "./features/collections/setCollection";
 import { renameCollection } from "./features/collections/renameCollection";
 import { removeCollectionByName } from "./features/collections/removeCollectionByName";
 import { getCollectionSchemaByName } from "./features/collections/getCollectionSchemaByName";
+import { getLatestCollectionVersion } from "./infra/db/collection-version";
 import { createMediaRepairCoordinator } from "./features/sync/mediaRepairCoordinator";
 import { db } from "./infra/db/db";
 import { externalLinkTable, internalLinkTable, itemsTable } from "./infra/db/schema";
@@ -55,6 +56,8 @@ export async function* connect<CMap = unknown>(opts?: {
   localFiles?: boolean;
   mediaQueueConcurrency?: number;
   commandResults?: boolean;
+  /** Active application contract versions reported to Contfu on connect. */
+  contract?: Readonly<ContractVersionMap>;
 }): AsyncGenerator<ItemEvent | StreamEvent | CommandResultEvent> {
   const {
     key: suppliedKey,
@@ -151,17 +154,26 @@ export async function* connect<CMap = unknown>(opts?: {
         event.collections === undefined
           ? undefined
           : new Map(
-              event.collections.map((collection) => [
-                collection,
-                new Set(
-                  db
-                    .select({ id: itemsTable.id })
-                    .from(itemsTable)
-                    .where(and(eq(itemsTable.collection, collection), isNull(itemsTable.deletedAt)))
-                    .all()
-                    .map(({ id }) => id),
-                ),
-              ]),
+              event.collections.map((collection) => {
+                const version = getLatestCollectionVersion(collection, db) ?? 1;
+                return [
+                  collection,
+                  new Set(
+                    db
+                      .select({ id: itemsTable.id })
+                      .from(itemsTable)
+                      .where(
+                        and(
+                          eq(itemsTable.collection, collection),
+                          eq(itemsTable.version, version),
+                          isNull(itemsTable.deletedAt),
+                        ),
+                      )
+                      .all()
+                      .map(({ id }) => id),
+                  ),
+                ];
+              }),
             );
       if (opts?.connectionEvents) yield event;
       continue;
@@ -172,9 +184,10 @@ export async function* connect<CMap = unknown>(opts?: {
       if (completed) {
         db.transaction((tx) => {
           for (const [collection, ids] of completed) {
+            const version = getLatestCollectionVersion(collection, tx) ?? 1;
             for (const id of ids) {
-              if (localFiles) deleteFilesByItem([collection, id], tx);
-              deleteItem([collection, id], tx);
+              if (localFiles) deleteFilesByItem([collection, id], tx, version);
+              deleteItem([collection, id], tx, version);
             }
           }
         });
@@ -234,11 +247,11 @@ function resolvePregenerate<CMap>(
   return resolved.length > 0 ? resolved : undefined;
 }
 
-function insertLinkRecord(record: LinkRecord, ctx = db): number {
+function insertLinkRecord(record: LinkRecord, ctx = db, fromVersion = 1): number {
   if (record.kind === "internal") {
     return ctx
       .insert(internalLinkTable)
-      .values({ prop: record.prop, from: record.from, to: record.to })
+      .values({ prop: record.prop, from: record.from, fromVersion, to: record.to })
       .returning({ id: internalLinkTable.id })
       .get().id;
   }
@@ -249,7 +262,7 @@ function insertLinkRecord(record: LinkRecord, ctx = db): number {
     .get()!.id;
   return ctx
     .insert(externalLinkTable)
-    .values({ id: next, from: record.from, url: record.url })
+    .values({ id: next, from: record.from, fromVersion, url: record.url })
     .returning({ id: externalLinkTable.id })
     .get().id;
 }
@@ -276,6 +289,7 @@ function persistSyncEvent<CMap>(
         event.refTargets,
         event.components,
         event.catalogVersion,
+        event.schemaVersion,
       );
     } else if (event.type === EventType.COLLECTION_RENAMED) {
       renameCollection(event.oldName, event.newName, event.newDisplayName, tx);
@@ -286,25 +300,26 @@ function persistSyncEvent<CMap>(
       let content = event.item.content;
       let props = event.item.props;
       const collection = event.item.collection;
-      const pregenerate = resolvePregenerate(collection, mediaVariants);
-      const schema = getCollectionSchemaByName(collection, tx);
-      if (!schema)
+      const version = getLatestCollectionVersion(collection, tx);
+      const schema = version !== null ? getCollectionSchemaByName(collection, tx, version) : null;
+      if (version === null || !schema)
         throw new Error(
           `Received ITEM_CHANGED for unknown collection "${collection}" before schema`,
         );
-      deleteOutgoingItemLinks([collection, itemId], tx);
+      const pregenerate = resolvePregenerate(collection, mediaVariants);
+      deleteOutgoingItemLinks([collection, itemId], tx, version);
       const extracted = extractLinks([collection, itemId], props, content, schema);
       createOrUpdateItem(
-        { id: itemId, collection, changedAt: event.item.changedAt, props, content },
+        { id: itemId, collection, version, changedAt: event.item.changedAt, props, content },
         tx,
       );
-      const linkIds = extracted.records.map((record) => insertLinkRecord(record, tx));
+      const linkIds = extracted.records.map((record) => insertLinkRecord(record, tx, version));
       const resolved = replacePlaceholders(extracted.props, extracted.content, schema, linkIds);
       props = resolved.props;
       content = resolved.content ?? undefined;
       if (extracted.records.length > 0) {
         createOrUpdateItem(
-          { id: itemId, collection, changedAt: event.item.changedAt, props, content },
+          { id: itemId, collection, version, changedAt: event.item.changedAt, props, content },
           tx,
         );
       }
@@ -313,6 +328,7 @@ function persistSyncEvent<CMap>(
         if (content && content.length > 0) {
           content = processFilesSync({
             itemId,
+            itemVersion: version,
             content,
             fileStore,
             mediaOptimizer,
@@ -326,6 +342,7 @@ function persistSyncEvent<CMap>(
         if (props) {
           props = processPropertyFilesSync({
             itemId,
+            itemVersion: version,
             props,
             schema,
             fileStore,
@@ -337,16 +354,17 @@ function persistSyncEvent<CMap>(
             ctx: tx,
           });
         }
-        pruneItemFiles([collection, itemId], linked, tx);
+        pruneItemFiles([collection, itemId], linked, tx, version);
         createOrUpdateItem(
-          { id: itemId, collection, changedAt: event.item.changedAt, props, content },
+          { id: itemId, collection, version, changedAt: event.item.changedAt, props, content },
           tx,
         );
         resumeQueue = true;
       }
     } else if (event.type === EventType.ITEM_DELETED) {
-      if (fileStore && localFiles) deleteFilesByItem(event.item, tx);
-      deleteItem(event.item, tx);
+      const version = getLatestCollectionVersion(event.item[0], tx) ?? 1;
+      if (fileStore && localFiles) deleteFilesByItem(event.item, tx, version);
+      deleteItem(event.item, tx, version);
     }
     if (event.type !== EventType.COMPONENT_CATALOG) setSyncIndex(event.index, tx);
   });

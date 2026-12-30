@@ -63,7 +63,7 @@ export function propsWithLocale(
   return { ...base, $locale: locale };
 }
 
-export function itemToDb<T extends ItemData | Omit<ItemData, "links">>(
+export function itemToDb<T extends (ItemData | Omit<ItemData, "links">) & { version?: number }>(
   item: T,
   _ctx: any,
 ): ItemUpdate | NewItem {
@@ -71,6 +71,7 @@ export function itemToDb<T extends ItemData | Omit<ItemData, "links">>(
   return {
     id: item.id,
     collection: item.collection,
+    ...(item.version !== undefined ? { version: item.version } : {}),
     props,
     locale,
     content: item.content ? item.content : null,

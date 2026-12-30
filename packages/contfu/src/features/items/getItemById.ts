@@ -1,5 +1,5 @@
-import type { ItemIdentity } from "@contfu/core";
-import { and, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
+import type { ContractVersionMap, ItemIdentity } from "@contfu/core";
+import { and, asc, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db as defaultDb } from "../../infra/db/db";
 import { propsWithLocale } from "../../infra/db/mappers";
 import { resolveIncludes } from "../../infra/db/resolve-includes";
@@ -8,9 +8,11 @@ import { collectionsTable, itemsTable } from "../../infra/db/schema";
 import { findItems } from "./findItems";
 import {
   formatPlainDateResults,
+  isValidSchemaVersion,
   type CollectionSchema,
   type IncludeOption,
   type PlainDateOutput,
+  type QueryOptions,
   type WithClause,
 } from "@contfu/core";
 import type { ItemWithRelations } from "../../domain/query-types";
@@ -23,10 +25,52 @@ export function getItemById(
     includeDeleted?: boolean;
     onlyDeleted?: boolean;
     plainDatesAs?: PlainDateOutput;
+    contract?: Readonly<ContractVersionMap>;
   },
   ctx = defaultDb,
 ): ItemWithRelations | null {
+  const collection = id[0];
+  const requested = options?.contract?.[collection];
+  let targetVersion: number | undefined;
+  const latest = ctx
+    .select({ version: collectionsTable.version })
+    .from(collectionsTable)
+    .where(eq(collectionsTable.name, collection))
+    .orderBy(desc(collectionsTable.version))
+    .limit(1)
+    .get();
+  if (latest) {
+    if (isValidSchemaVersion(requested) && requested < latest.version) {
+      const pinned = ctx
+        .select({ version: collectionsTable.version })
+        .from(collectionsTable)
+        .where(and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)))
+        .get();
+      if (pinned) {
+        targetVersion = requested;
+        try {
+          ctx
+            .update(collectionsTable)
+            .set({ lastAccessedAt: Date.now() })
+            .where(
+              and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)),
+            )
+            .run();
+        } catch {
+          // Read-only SQLite replicas cannot update lastAccessedAt; reads still succeed.
+        }
+      } else {
+        targetVersion = latest.version;
+      }
+    } else {
+      targetVersion = latest.version;
+    }
+  }
+
   const conditions: SQL[] = [eq(itemsTable.identity, id)];
+  if (targetVersion !== undefined) {
+    conditions.push(eq(itemsTable.version, targetVersion));
+  }
   if (options?.onlyDeleted) {
     conditions.push(isNotNull(itemsTable.deletedAt));
   } else if (!options?.includeDeleted) {
@@ -45,6 +89,8 @@ export function getItemById(
     })
     .from(itemsTable)
     .where(and(...conditions))
+    .orderBy(desc(itemsTable.version))
+    .limit(1)
     .get();
 
   if (!row) return null;
@@ -66,19 +112,38 @@ export function getItemById(
 
   const includes = options?.include?.filter((i) => i !== "content") ?? [];
   if (includes.length > 0) {
-    resolveIncludes([item], includes, ctx);
+    resolveIncludes([item], includes, ctx, { contract: options?.contract });
   }
 
   if (options?.with && Object.keys(options.with).length > 0) {
-    resolveRelations([item], options.with, findItems, ctx, 0, [], options.plainDatesAs);
+    const findRelationItems = (relOpts: QueryOptions, relCtx = ctx) =>
+      findItems(relOpts, relCtx, undefined, undefined, options.contract);
+    resolveRelations(
+      [item],
+      options.with,
+      findRelationItems,
+      ctx,
+      0,
+      [],
+      options.plainDatesAs,
+      options.contract,
+    );
   }
 
-  const schemas = new Map<string, CollectionSchema>(
-    ctx
-      .select({ name: collectionsTable.name, schema: collectionsTable.schema })
-      .from(collectionsTable)
-      .all()
-      .map((entry) => [entry.name, entry.schema]),
-  );
+  const schemas = new Map<string, CollectionSchema>();
+  const schemaRows = ctx
+    .select({
+      name: collectionsTable.name,
+      version: collectionsTable.version,
+      schema: collectionsTable.schema,
+    })
+    .from(collectionsTable)
+    .orderBy(asc(collectionsTable.version))
+    .all();
+  for (const entry of schemaRows) {
+    const pinned = options?.contract?.[entry.name];
+    if (isValidSchemaVersion(pinned) && entry.version > pinned) continue;
+    schemas.set(entry.name, entry.schema);
+  }
   return formatPlainDateResults(item, schemas, options?.plainDatesAs ?? "string");
 }

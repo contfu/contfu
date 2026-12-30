@@ -309,6 +309,7 @@ export interface TypeGenerationInput {
   name: string;
   displayName: string;
   schema: CollectionSchema;
+  schemaVersion?: number;
   refTargets?: RefTargets;
   inflowSchemas?: CollectionSchema[];
   components?: ComponentSchema[];
@@ -589,6 +590,34 @@ export function generateApplicationIntegrationTypes(collections: TypeGenerationI
   }
 
   lines.push("};");
+  lines.push("");
+  if (collections.length === 0) {
+    lines.push(
+      "export const contract: { readonly collections: Readonly<Record<string, number>>; readonly _types?: ContfuCollections } = { collections: {} };",
+    );
+  } else {
+    const versionEntries = collections.map((col) => {
+      const version =
+        typeof col.schemaVersion === "number" &&
+        Number.isSafeInteger(col.schemaVersion) &&
+        col.schemaVersion >= 1
+          ? col.schemaVersion
+          : 1;
+      return `  ${renderPropertyKey(col.name)}: ${version},`;
+    });
+    lines.push(
+      "export const contract: {",
+      "  readonly collections: {",
+      ...versionEntries.map((entry) => `  readonly ${entry.trimStart()}`),
+      "  };",
+      "  readonly _types?: ContfuCollections;",
+      "} = {",
+      "  collections: {",
+      ...versionEntries.map((entry) => `  ${entry}`),
+      "  },",
+      "};",
+    );
+  }
   lines.push("");
 
   return lines.join("\n");

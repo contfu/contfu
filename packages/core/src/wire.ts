@@ -16,7 +16,7 @@ import { sameItemIdentity, type ItemIdentity } from "./item-identity";
  * - PING: [0, applicationIdentity?] (keep-alive/authenticated prelude; no data ACK)
  * - SNAPSHOT_START: [1]
  * - SNAPSHOT_END: [2]
- * - COLLECTION_SCHEMA: [10, collectionName, displayName, schema, i18n?, schemaHash?, index?, refTargets?, components?, catalogVersion?] (EventType.COLLECTION_SCHEMA)
+ * - COLLECTION_SCHEMA: [10, collectionName, displayName, schema, i18n?, schemaHash?, index?, refTargets?, components?, catalogVersion?, schemaVersion?] (EventType.COLLECTION_SCHEMA)
  * - COLLECTION_RENAMED: [11, oldName, newName, newDisplayName, index] (EventType.COLLECTION_RENAMED)
  * - COLLECTION_REMOVED: [12, collectionName, index] (EventType.COLLECTION_REMOVED)
  * - ITEM_CHANGED: [30, wireItem, index] (EventType.ITEM_CHANGED)
@@ -97,6 +97,7 @@ export type WireSchemaEvent =
       RefTargets?,
       ComponentSchema[]?,
       ComponentCatalogVersion?,
+      number?,
     ];
 
 /** Collection renamed event: notifies consumers of a collection name change. */

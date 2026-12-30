@@ -14,17 +14,18 @@ export function pruneItemFiles(
   itemId: ItemIdentity,
   keepFileIds: Iterable<string>,
   ctx = db,
+  itemVersion = 1,
 ): void {
   const keep = [...new Set(keepFileIds)].map(decodeId);
+  const itemScope = and(
+    eq(itemFileTable.itemId, itemId),
+    eq(itemFileTable.itemVersion, itemVersion),
+  );
 
   const stale = ctx
     .select({ fileId: itemFileTable.fileId })
     .from(itemFileTable)
-    .where(
-      keep.length === 0
-        ? eq(itemFileTable.itemId, itemId)
-        : and(eq(itemFileTable.itemId, itemId), notInArray(itemFileTable.fileId, keep)),
-    )
+    .where(keep.length === 0 ? itemScope : and(itemScope, notInArray(itemFileTable.fileId, keep)))
     .all();
 
   if (stale.length === 0) return;
@@ -32,7 +33,7 @@ export function pruneItemFiles(
   for (const { fileId } of stale) {
     ctx
       .delete(itemFileTable)
-      .where(and(eq(itemFileTable.itemId, itemId), eq(itemFileTable.fileId, fileId)))
+      .where(and(itemScope, eq(itemFileTable.fileId, fileId)))
       .run();
 
     const remaining = ctx

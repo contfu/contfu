@@ -6,6 +6,7 @@ export * from "./markdown";
 export * from "./render";
 export * from "./integrations";
 export * from "./commands";
+export * from "./contracts";
 export * from "./enums";
 export * from "./events";
 export * from "./filter-helpers";

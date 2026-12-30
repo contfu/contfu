@@ -23,7 +23,6 @@ async function createNodeDatabaseClient(
   const { drizzle } = await import("drizzle-orm/node-sqlite");
 
   const client = new DatabaseSync(url, { readOnly: options.readonly ?? false });
-  client.exec("PRAGMA foreign_keys = ON");
   if (url !== ":memory:" && !options.readonly) {
     client.exec(`PRAGMA journal_mode = ${options.journalMode === "delete" ? "DELETE" : "WAL"}`);
   }
@@ -31,6 +30,10 @@ async function createNodeDatabaseClient(
   const db = drizzle({ client });
   if (!options.readonly)
     runEmbeddedMigrations(db as unknown as DrizzleMigrationExecutor, migrations);
+  // Enable foreign keys after migrations: SQLite ignores PRAGMA foreign_keys=OFF
+  // inside migration transactions, which breaks table-rebuild migrations on
+  // existing populated databases.
+  client.exec("PRAGMA foreign_keys = ON");
   return db;
 }
 

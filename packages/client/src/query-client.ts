@@ -1,4 +1,5 @@
 import {
+  CONTFU_CONTRACT_HEADER,
   QueryResultArray,
   normalizeIncludedFileMetadata,
   normalizeQueryArgs,
@@ -6,9 +7,11 @@ import {
   renderBlocksMarkdown,
   resolveQueryFilter,
   resolveQueryWithFunctions,
+  serializeContractHeader,
 } from "@contfu/core";
 import type {
   Block,
+  ContfuContract,
   ContentFormat,
   MarkdownOptions,
   QueryMeta,
@@ -33,7 +36,7 @@ import {
   or,
 } from "@contfu/core";
 
-export type HttpClientOptions = {
+export type HttpClientOptions<CMap = unknown> = {
   i18n?: {
     defaultLocale?: string;
     fallback?: string | true | false;
@@ -42,6 +45,11 @@ export type HttpClientOptions = {
   basicAuth?: string | { username: string; password: string };
   /** Base path used when resolving internal file metadata URLs. Default: /files */
   filesBasePath?: string;
+  /**
+   * Generated contract token from `contfu integrations types`.
+   * Infers `CMap` and sends `X-Contfu-Contract` so the server serves matching collection versions.
+   */
+  contract?: ContfuContract<CMap>;
 };
 
 function normalizeBasicAuth(basicAuth: NonNullable<HttpClientOptions["basicAuth"]>): string {
@@ -58,10 +66,10 @@ function buildBasicAuthHeader(config: string): string {
   return `Basic ${Buffer.from(config, "utf8").toString("base64")}`;
 }
 
-export function contfuClient<_CMap>(
+export function contfuClient<CMap = unknown>(
   baseUrl: string,
   apiKey?: string,
-  options: HttpClientOptions = {},
+  options: HttpClientOptions<CMap> = {},
 ): any {
   const headers: Record<string, string> = {
     Accept: "application/json",
@@ -71,6 +79,9 @@ export function contfuClient<_CMap>(
   }
   if (options.basicAuth) {
     headers["Authorization"] = buildBasicAuthHeader(normalizeBasicAuth(options.basicAuth));
+  }
+  if (options.contract && Object.keys(options.contract.collections).length > 0) {
+    headers[CONTFU_CONTRACT_HEADER] = serializeContractHeader(options.contract.collections);
   }
 
   return buildClient(baseUrl, headers, {

@@ -31,6 +31,12 @@ export type {
   StreamEvent,
 } from "@contfu/connect";
 export { connect } from "./connect";
+export { pruneCollectionVersionsForContract } from "./features/collections/pruneCollectionVersionsForContract";
+export { pruneStaleCollectionVersions } from "./features/collections/pruneStaleCollectionVersions";
+export {
+  listArchivedCollectionVersions,
+  type ArchivedCollectionVersion,
+} from "./features/collections/listArchivedCollectionVersions";
 export { getSyncIndex } from "./features/sync/getSyncIndex";
 export { setSyncIndex } from "./features/sync/setSyncIndex";
 

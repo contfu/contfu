@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- Add `schemaVersion` to `ServiceCollection` for additive-safe versioned collection contracts
+- Add deterministic-first AI suite, hierarchical AI policies, and identifier rules
+
 ## [0.2.6] - 2026-12-19
 
 ### Fixed

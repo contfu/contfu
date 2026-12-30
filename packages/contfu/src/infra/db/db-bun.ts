@@ -24,7 +24,6 @@ export async function createBunDatabaseClient(
   const { drizzle } = await import("drizzle-orm/bun-sqlite");
 
   const client = new Database(url, options.readonly ? { readonly: true } : undefined);
-  client.run("PRAGMA foreign_keys = ON");
   if (url !== ":memory:" && !options.readonly) {
     client.run(`PRAGMA journal_mode = ${options.journalMode === "delete" ? "DELETE" : "WAL"}`);
   }
@@ -32,6 +31,10 @@ export async function createBunDatabaseClient(
   const db = drizzle({ client });
   if (!options.readonly)
     runEmbeddedMigrations(db as unknown as DrizzleMigrationExecutor, migrations);
+  // Enable foreign keys after migrations: SQLite ignores PRAGMA foreign_keys=OFF
+  // inside migration transactions, which breaks table-rebuild migrations on
+  // existing populated databases.
+  client.run("PRAGMA foreign_keys = ON");
   return db;
 }
 

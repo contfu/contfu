@@ -5,6 +5,7 @@ import type { CollectionSchema } from "./schemas";
 export interface ServiceCollection extends Collection {
   displayName: string;
   schema: CollectionSchema;
+  schemaVersion?: number;
   hasRef: boolean;
   refString: string | null;
   integrationId: string | null;

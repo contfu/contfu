@@ -88,6 +88,83 @@ function mappingValue(props: Record<string, unknown>, rule: MappingRule): Mappin
   return { found: false };
 }
 
+function applyValueMap(value: unknown, valueMap: Record<string, string> | undefined): unknown {
+  if (!valueMap || value == null) return value;
+  if (typeof value === "string") {
+    return Object.prototype.hasOwnProperty.call(valueMap, value) ? valueMap[value] : value;
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) =>
+      typeof item === "string" && Object.prototype.hasOwnProperty.call(valueMap, item)
+        ? valueMap[item]
+        : item,
+    );
+  }
+  return value;
+}
+
+export interface DeterministicEnumMatchResult {
+  matched: Record<string, string>;
+  unmatchedSource: string[];
+  unmatchedTarget: string[];
+}
+
+function normalizeEnumToken(value: string): string {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, "");
+}
+
+/**
+ * Deterministically match source enum values to target enum values by exact
+ * and normalized-token equality (e.g. "In Progress" ↔ "in_progress").
+ */
+export function matchEnumValues(
+  sourceValues: readonly string[],
+  targetValues: readonly string[],
+): DeterministicEnumMatchResult {
+  const matched: Record<string, string> = {};
+  const usedTargets = new Set<string>();
+  const targetExact = new Set(targetValues);
+
+  // Pass 1: exact matches
+  const remainingSource: string[] = [];
+  for (const src of sourceValues) {
+    if (targetExact.has(src) && !usedTargets.has(src)) {
+      matched[src] = src;
+      usedTargets.add(src);
+    } else {
+      remainingSource.push(src);
+    }
+  }
+
+  // Pass 2: normalized token matches (case / whitespace / underscore / hyphen insensitive)
+  const targetByNorm = new Map<string, string[]>();
+  for (const tgt of targetValues) {
+    if (usedTargets.has(tgt)) continue;
+    const norm = normalizeEnumToken(tgt);
+    const list = targetByNorm.get(norm) ?? [];
+    list.push(tgt);
+    targetByNorm.set(norm, list);
+  }
+
+  const unmatchedSource: string[] = [];
+  for (const src of remainingSource) {
+    const norm = normalizeEnumToken(src);
+    const candidates = (targetByNorm.get(norm) ?? []).filter((t) => !usedTargets.has(t));
+    if (candidates.length === 1) {
+      matched[src] = candidates[0]!;
+      usedTargets.add(candidates[0]!);
+    } else {
+      unmatchedSource.push(src);
+    }
+  }
+
+  const unmatchedTarget = targetValues.filter((t) => !usedTargets.has(t));
+  return { matched, unmatchedSource, unmatchedTarget };
+}
+
 /**
  * Apply mapping rules to an item's properties.
  * - If mappings is null/empty → pass through unchanged.
@@ -109,10 +186,11 @@ export function applyMappings(
     const sourceValue = mappingValue(props, rule);
     if (!sourceValue.found) continue;
 
+    const mapped = applyValueMap(sourceValue.value, rule.valueMap);
     const cast = rule.cast ? CAST_FNS[rule.cast] : undefined;
     // Null remains null (including with primitive casts). A configured non-null
     // default is selected by mappingValue before this point.
-    const value = cast && sourceValue.value != null ? cast(sourceValue.value) : sourceValue.value;
+    const value = cast && mapped != null ? cast(mapped) : mapped;
 
     result[target] = value;
   }
@@ -195,17 +273,31 @@ function castSchemaValue(sourceValue: SchemaValue, rule: MappingRule): SchemaVal
     return [baseType | optional, enumVals];
   }
 
-  if (!hasDefault) return selectedValue;
+  const remappedSelectedValue: SchemaValue =
+    rule.valueMap && Array.isArray(selectedValue)
+      ? ([
+          selectedValue[0],
+          Array.from(
+            new Set(
+              selectedValue[1].map((v) =>
+                Object.prototype.hasOwnProperty.call(rule.valueMap!, v) ? rule.valueMap![v]! : v,
+              ),
+            ),
+          ),
+        ] as [number, string[]])
+      : selectedValue;
+
+  if (!hasDefault) return remappedSelectedValue;
   // Without a normalizing cast, runtime output can be either the source value
   // or the resolved default. Keep both in the inferred schema (including a
   // fallback literal for enum defaults), while removing the source OPTIONAL flag when a
   // non-null default handles it.
   const sourceWithoutOptional =
     hasDefault && !defaultIsNull
-      ? Array.isArray(selectedValue)
-        ? ([selectedType & ~PropertyType.OPTIONAL, selectedValue[1]] as [number, string[]])
+      ? Array.isArray(remappedSelectedValue)
+        ? ([selectedType & ~PropertyType.OPTIONAL, remappedSelectedValue[1]] as [number, string[]])
         : selectedType & ~PropertyType.OPTIONAL
-      : selectedValue;
+      : remappedSelectedValue;
   const fallback = defaultSchemaValue(rule);
   if (fallback === undefined) return sourceWithoutOptional;
 
@@ -321,8 +413,10 @@ export function validateSourceItem(
     const sourceValue = mappingValue(props, rule);
     if (!sourceValue.found) continue; // no value to validate
 
+    const mappedValue = applyValueMap(sourceValue.value, rule.valueMap);
+
     if (rule.cast === "number") {
-      const n = Number(sourceValue.value);
+      const n = Number(mappedValue);
       if (!Number.isFinite(n)) {
         errors.push({
           property: rule.target ?? rule.source,
@@ -332,10 +426,10 @@ export function validateSourceItem(
       }
     } else if (
       ["plainDateToDate", "dateToPlainDate", "plainDateToString"].includes(rule.cast) &&
-      sourceValue.value != null
+      mappedValue != null
     ) {
       try {
-        CAST_FNS[rule.cast](sourceValue.value);
+        CAST_FNS[rule.cast](mappedValue);
       } catch {
         errors.push({
           property: rule.target ?? rule.source,
@@ -343,12 +437,12 @@ export function validateSourceItem(
           cast: rule.cast,
         });
       }
-    } else if (rule.cast === "enum" && sourceValue.value != null) {
+    } else if (rule.cast === "enum" && mappedValue != null) {
       // Resolve enum values from explicit rule.enumValues or target schema
       const targetKey = rule.target ?? rule.source;
       const enumValues =
         rule.enumValues ?? (targetSchema ? schemaEnumValues(targetSchema[targetKey]) : undefined);
-      const values = Array.isArray(sourceValue.value) ? sourceValue.value : [sourceValue.value];
+      const values = Array.isArray(mappedValue) ? mappedValue : [mappedValue];
       if (enumValues && !values.every((value) => enumValues.includes(String(value)))) {
         errors.push({
           property: targetKey,

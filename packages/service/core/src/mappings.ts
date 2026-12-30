@@ -21,6 +21,8 @@ export interface MappingRule {
   guessed?: boolean;
   /** Allowed enum values for cast === "enum" validation. */
   enumValues?: string[];
+  /** Optional explicit source-value → target-value lookup table (e.g. for enum/select mapping). */
+  valueMap?: Record<string, string>;
 }
 
 /**

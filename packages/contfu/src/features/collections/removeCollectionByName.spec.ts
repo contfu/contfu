@@ -111,7 +111,7 @@ describe("removeCollectionByName", () => {
         .map((row) => row.id),
     ).toEqual([sharedFileId]);
     expect(db.select().from(itemFileTable).all()).toEqual([
-      { itemId: ["keep-me", 3], fileId: sharedFileId },
+      { itemId: ["keep-me", 3], itemVersion: 1, fileId: sharedFileId },
     ]);
     expect(db.select().from(mediaMasterTable).all()).toEqual([]);
     expect(db.select().from(mediaVariantTable).all()).toEqual([]);

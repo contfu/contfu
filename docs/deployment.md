@@ -148,21 +148,22 @@ The default Local Store path is `data/contfu.sqlite`; override with `DATABASE_UR
 
 ### Runtime options
 
-| Option                  | Default                  | Description                                                                                                                                 |
-| ----------------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `key`                   | `process.env.CONTFU_KEY` | Contfu auth key.                                                                                                                            |
-| `offline`               | `false`                  | Suppress background sync while keeping local queries and file serving active. See [Offline replicas](./offline-replicas.md).                |
-| `database`              | default SQLite client    | Explicit SQLite client from `createDatabaseClient(path, { readonly? })`.                                                                    |
-| `filesBasePath`         | `"/files"`               | Base URL prefix for resolved local file URLs.                                                                                               |
-| `fileStore`             | database-backed          | Where downloaded files are stored ([below](#file--media-storage)).                                                                          |
-| `mediaOptimizer`        | —                        | Media processing implementation.                                                                                                            |
-| `mediaMaster`           | enabled                  | Canonical local master storage (AVIF image, H.264/AAC MP4 video, Opus audio by default); set `false` globally or per media type to opt out. |
-| `transformMedia`        | —                        | Sync-time media conversion rules (format constraints, include/exclude filters).                                                             |
-| `mediaVariants`         | —                        | Named variant presets for on-demand serving and optional pre-generation.                                                                    |
-| `localFiles`            | `true`                   | Download remote files into your storage.                                                                                                    |
-| `cacheOptimizedFiles`   | `true`                   | Cache optimized variants in the database.                                                                                                   |
-| `mediaQueueConcurrency` | `2`                      | Concurrent media download/processing jobs.                                                                                                  |
-| `i18n`                  | —                        | App-level locale defaults ([Localization](./i18n.md#embedded-runtime)).                                                                     |
+| Option                  | Default                  | Description                                                                                                                                                     |
+| ----------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`                   | `process.env.CONTFU_KEY` | Contfu auth key.                                                                                                                                                |
+| `contract`              | —                        | Generated `defineContract(...)` token pinning collection versions, inferring query types, reporting active versions, and pruning old local versions on startup. |
+| `offline`               | `false`                  | Suppress background sync while keeping local queries and file serving active. See [Offline replicas](./offline-replicas.md).                                    |
+| `database`              | default SQLite client    | Explicit SQLite client from `createDatabaseClient(path, { readonly? })`.                                                                                        |
+| `filesBasePath`         | `"/files"`               | Base URL prefix for resolved local file URLs.                                                                                                                   |
+| `fileStore`             | database-backed          | Where downloaded files are stored ([below](#file--media-storage)).                                                                                              |
+| `mediaOptimizer`        | —                        | Media processing implementation.                                                                                                                                |
+| `mediaMaster`           | enabled                  | Canonical local master storage (AVIF image, H.264/AAC MP4 video, Opus audio by default); set `false` globally or per media type to opt out.                     |
+| `transformMedia`        | —                        | Sync-time media conversion rules (format constraints, include/exclude filters).                                                                                 |
+| `mediaVariants`         | —                        | Named variant presets for on-demand serving and optional pre-generation.                                                                                        |
+| `localFiles`            | `true`                   | Download remote files into your storage.                                                                                                                        |
+| `cacheOptimizedFiles`   | `true`                   | Cache optimized variants in the database.                                                                                                                       |
+| `mediaQueueConcurrency` | `2`                      | Concurrent media download/processing jobs.                                                                                                                      |
+| `i18n`                  | —                        | App-level locale defaults ([Localization](./i18n.md#embedded-runtime)).                                                                                         |
 
 ### Platform builds
 

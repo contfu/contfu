@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0] - 2026-12-30
+
+### Added
+
+- Serve versioned collection queries using `X-Contfu-Contract`, `?contract=`, and `?v=` across `/api/items`, `/api/collections/:name/items`, and `/api/collections/:collection/items/:id`
+- Add grace-period background pruning for idle historical collection versions (`versionGracePeriodMs`, default 24h)
+
 ## [0.1.18] - 2026-12-10
 
 ### Changed
