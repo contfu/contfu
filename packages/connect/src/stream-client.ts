@@ -172,6 +172,8 @@ type BaseOpts = {
   commandResults?: boolean;
   /** Active application contract versions reported to Contfu on connect. */
   contract?: Readonly<ContractVersionMap>;
+  /** When true on connect, asks Contfu to stream a full snapshot regardless of server cursor. */
+  requestSnapshot?: () => boolean;
 };
 
 export type FileLease = { url: string; expiresAt: number };
@@ -404,6 +406,7 @@ async function* streamEvents(
           key,
           SYNC_TRANSPORT,
           opts.contract,
+          opts.requestSnapshot?.() === true,
         );
         connection = opened.connection;
         activeTransport = opened.transport;
@@ -602,23 +605,24 @@ async function openDefaultTransportConnection(
   key: Buffer,
   transport: StreamTransport,
   contract?: Readonly<ContractVersionMap>,
+  requestSnapshot = false,
 ): Promise<{ transport: StreamTransport; connection: TransportConnection }> {
   if (transport === "http") {
     return {
       transport: "http",
-      connection: await openHttpConnection(syncEndpoint, key, contract),
+      connection: await openHttpConnection(syncEndpoint, key, contract, requestSnapshot),
     };
   }
 
   try {
     return {
       transport: "websocket",
-      connection: await openWebSocketConnection(syncEndpoint, key, contract),
+      connection: await openWebSocketConnection(syncEndpoint, key, contract, requestSnapshot),
     };
   } catch {
     return {
       transport: "http",
-      connection: await openHttpConnection(syncEndpoint, key, contract),
+      connection: await openHttpConnection(syncEndpoint, key, contract, requestSnapshot),
     };
   }
 }
@@ -627,8 +631,9 @@ async function openHttpConnection(
   syncEndpoint: string,
   key: Buffer,
   contract?: Readonly<ContractVersionMap>,
+  requestSnapshot = false,
 ): Promise<TransportConnection> {
-  const syncUrl = buildSyncUrl(syncEndpoint, key, contract);
+  const syncUrl = buildSyncUrl(syncEndpoint, key, contract, requestSnapshot);
   const ackEndpoint = buildAckUrl(syncEndpoint, key);
   const commandEndpoint = buildCommandUrl(syncEndpoint, key);
   const headers: Record<string, string> = { Accept: "text/event-stream" };
@@ -748,8 +753,9 @@ async function openWebSocketConnection(
   syncEndpoint: string,
   key: Buffer,
   contract?: Readonly<ContractVersionMap>,
+  requestSnapshot = false,
 ): Promise<TransportConnection> {
-  const wsUrl = buildWebSocketUrl(syncEndpoint, key, contract);
+  const wsUrl = buildWebSocketUrl(syncEndpoint, key, contract, requestSnapshot);
   // Register handlers before awaiting open or yielding STREAM_CONNECTED.
   // Otherwise an immediate identity prelude can be dropped before events()
   // starts, leaving a known store unguarded during payload unavailability.
@@ -852,11 +858,15 @@ function buildSyncUrl(
   endpoint: string,
   key: Buffer,
   contract?: Readonly<ContractVersionMap>,
+  requestSnapshot = false,
 ): string {
   const params = new URLSearchParams();
   params.set("key", key.toString("base64url"));
   if (contract && Object.keys(contract).length > 0) {
     params.set("contract", serializeContractHeader(contract));
+  }
+  if (requestSnapshot) {
+    params.set("snapshot", "1");
   }
   const separator = endpoint.includes("?") ? "&" : "?";
   return `${endpoint}${separator}${params.toString()}`;
@@ -866,8 +876,9 @@ function buildWebSocketUrl(
   endpoint: string,
   key: Buffer,
   contract?: Readonly<ContractVersionMap>,
+  requestSnapshot = false,
 ): string {
-  const httpUrl = new URL(buildSyncUrl(endpoint, key, contract));
+  const httpUrl = new URL(buildSyncUrl(endpoint, key, contract, requestSnapshot));
   httpUrl.protocol = httpUrl.protocol === "https:" ? "wss:" : "ws:";
   return httpUrl.toString();
 }

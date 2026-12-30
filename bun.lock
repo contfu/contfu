@@ -78,7 +78,7 @@
     },
     "packages/connect": {
       "name": "@contfu/connect",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@contfu/core": "workspace:^0.6.0",
       },
@@ -95,7 +95,7 @@
     },
     "packages/contfu": {
       "name": "@contfu/contfu",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "dependencies": {
         "@contfu/connect": "workspace:^0.2.0",
         "@contfu/core": "workspace:^0.6.0",
