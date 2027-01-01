@@ -159,13 +159,36 @@ export { convertMedia } from "./features/media/convertMedia";
 export { FileLoadError, loadFile, type LoadFileOptions } from "./features/files/loadFile";
 export { type FileStore } from "./domain/files";
 export {
+  assertMediaCapabilities,
+  MediaCapabilityError,
+  NO_MEDIA_CAPABILITIES,
+  validateMediaCapabilities,
+  validateMediaRule,
+  type AudioCapabilities,
   type AudioConvertOpts,
   type AudioFormat,
+  type BuiltInAudioCapabilities,
+  type BuiltInImageCapabilities,
+  type BuiltInImageFormats,
+  type BuiltInImageResizeFit,
+  type BuiltInMediaCapabilities,
+  type BuiltInVideoCapabilities,
+  type CardinalRotation,
   type CollectionName,
+  type DefaultMediaCapabilities,
+  type FullImageCapabilities,
+  type FullMediaCapabilities,
+  type ImageCapabilities,
   type ImageConvertOpts,
   type ImageFormat,
+  type ImageResizeFit,
+  type ImageRotateSupport,
+  type MediaCapabilities,
+  type MediaCapabilityConfigLike,
+  type MediaCapabilityIssue,
   type MediaConvertOpts,
   type MediaMasterConfig,
+  type MediaMetadata,
   type MediaOptimizer,
   type MediaTransform,
   type MediaVariants,
@@ -173,14 +196,39 @@ export {
   type OptimizeAudioOpts,
   type OptimizeImageOpts,
   type OptimizeVideoOpts,
+  type ServerCapabilities,
   type TransformAudioRule,
   type TransformImageRule,
   type TransformMediaRule,
   type TransformVideoRule,
   type VariantResult,
+  type VideoCapabilities,
   type VideoConvertOpts,
   type VideoFormat,
 } from "./domain/media";
+export {
+  BunImageOptimizer,
+  bunImageOptimizer,
+  detectBunImageCapabilities,
+  detectBunImageFormats,
+  isBunImageAvailable,
+  type BunImageOptimizerCapabilities,
+} from "./infra/media/bun-image-processor";
+export {
+  FfmpegOptimizer,
+  ffmpegOptimizer,
+  detectFfmpegCapabilities,
+  findExecutable,
+  isFfmpegAvailable,
+  type FfmpegOptimizerCapabilities,
+} from "./infra/media/ffmpeg-processor";
+export {
+  autoMediaOptimizer,
+  composeMediaOptimizer,
+  detectEnvironmentCapabilities,
+  type ComposeMediaOptimizerOptions,
+  type ComposedCapabilities,
+} from "./infra/media/composite-optimizer";
 export { DBStore } from "./infra/media/db-store";
 export { fileStore, mediaMasterDefaults } from "./infra/media/media-defaults";
 

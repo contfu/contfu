@@ -150,8 +150,9 @@ export function isBreakingSchemaChange(
 
     const prevBase = propertyTypeBase(prevType) & ~PropertyType.OPTIONAL;
     const nextBase = propertyTypeBase(nextType) & ~PropertyType.OPTIONAL;
-    // Any newly introduced base type bit (or empty base type) breaks readers.
-    if (nextBase === 0 || (nextBase & ~prevBase) !== 0) return true;
+    // Any newly introduced base type bit (or losing a non-empty base type) breaks readers.
+    // Properties whose base type is 0 on both sides (e.g. `$content: 0`) are unchanged.
+    if ((nextBase === 0 && prevBase !== 0) || (nextBase & ~prevBase) !== 0) return true;
 
     const prevEnums = schemaEnumValues(prevVal);
     const nextEnums = schemaEnumValues(nextVal);

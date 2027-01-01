@@ -3,7 +3,10 @@
   import { Button } from "#lib/components/ui/button";
   import CopyTextButton from "#lib/components/CopyTextButton.svelte";
   import { subscribeLiveEvent } from "#lib/live/event-source";
-  import { getCollectionsQuery, getCombinedCollectionTypesQuery } from "#lib/remote/collections.remote";
+  import {
+    getCollectionsQuery,
+    getCombinedCollectionTypesQuery,
+  } from "#lib/remote/collections.remote";
   import * as Table from "#lib/components/ui/table";
   import { onMount } from "svelte";
 
@@ -68,7 +71,9 @@
       </Table.Body>
     </Table.Root>
     {#if collections.length > 0}
-      <p class="mt-3 text-xs text-muted-foreground">{collections.length} {collections.length === 1 ? "result" : "results"}</p>
+      <p class="mt-3 text-xs text-muted-foreground">
+        {collections.length} {collections.length === 1 ? "result" : "results"}
+      </p>
     {/if}
   </div>
 </div>

@@ -1,4 +1,5 @@
 import {
+  assertMediaCapabilities,
   CONTFU_CONTRACT_HEADER,
   QueryResultArray,
   normalizeIncludedFileMetadata,
@@ -14,9 +15,11 @@ import type {
   ContfuContract,
   ContentFormat,
   MarkdownOptions,
+  MediaCapabilityConfigLike,
   QueryMeta,
   QueryOptions,
   RenderOptions,
+  ServerCapabilities,
 } from "@contfu/core";
 import {
   all,
@@ -66,11 +69,10 @@ function buildBasicAuthHeader(config: string): string {
   return `Basic ${Buffer.from(config, "utf8").toString("base64")}`;
 }
 
-export function contfuClient<CMap = unknown>(
-  baseUrl: string,
+function buildHeaders<CMap>(
   apiKey?: string,
   options: HttpClientOptions<CMap> = {},
-): any {
+): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: "application/json",
   };
@@ -83,6 +85,61 @@ export function contfuClient<CMap = unknown>(
   if (options.contract && Object.keys(options.contract.collections).length > 0) {
     headers[CONTFU_CONTRACT_HEADER] = serializeContractHeader(options.contract.collections);
   }
+  return headers;
+}
+
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* '/' */) {
+    end -= 1;
+  }
+  return value.slice(0, end);
+}
+
+async function fetchCapabilitiesWithHeaders(
+  baseUrl: string,
+  headers: Record<string, string>,
+): Promise<ServerCapabilities> {
+  const url = `${stripTrailingSlashes(baseUrl)}/api/capabilities`;
+  const res = await fetch(url, { headers });
+  if (!res.ok) {
+    throw new Error(`Contfu capabilities request failed (${res.status}): ${await res.text()}`);
+  }
+  return (await res.json()) as ServerCapabilities;
+}
+
+/**
+ * Fetch the server's active capabilities from `GET /api/capabilities`.
+ */
+export async function fetchServerCapabilities(
+  baseUrl: string,
+  apiKey?: string,
+  options: HttpClientOptions = {},
+): Promise<ServerCapabilities> {
+  return fetchCapabilitiesWithHeaders(baseUrl, buildHeaders(apiKey, options));
+}
+
+/**
+ * Fetch the server's media capabilities upfront and fail with `MediaCapabilityError`
+ * if any configured `transformMedia`, `mediaVariants`, or `mediaMaster` rules exceed them.
+ */
+export async function assertServerMediaCapabilities(
+  baseUrl: string,
+  config: MediaCapabilityConfigLike,
+  apiKey?: string,
+  options: HttpClientOptions = {},
+): Promise<ServerCapabilities> {
+  const capabilities = await fetchServerCapabilities(baseUrl, apiKey, options);
+  assertMediaCapabilities(config, capabilities.media);
+  return capabilities;
+}
+
+export function contfuClient<CMap = unknown>(
+  baseUrl: string,
+  apiKey?: string,
+  options: HttpClientOptions<CMap> = {},
+): any {
+  const headers = buildHeaders(apiKey, options);
 
   return buildClient(baseUrl, headers, {
     defaultLocale: options.i18n?.defaultLocale,
@@ -178,6 +235,14 @@ function buildClient(
     linksTo,
     linkedFrom,
     withLocale,
+    capabilities: (): Promise<ServerCapabilities> => fetchCapabilitiesWithHeaders(baseUrl, headers),
+    assertMediaCapabilities: async (
+      config: MediaCapabilityConfigLike,
+    ): Promise<ServerCapabilities> => {
+      const capabilities = await fetchCapabilitiesWithHeaders(baseUrl, headers);
+      assertMediaCapabilities(config, capabilities.media);
+      return capabilities;
+    },
   });
 }
 

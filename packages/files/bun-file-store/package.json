@@ -29,13 +29,13 @@
     "clean": "rm -rf dist .tmp"
   },
   "dependencies": {
-    "sharp": "^0.35.5"
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@contfu/contfu": "workspace:^0.5.0",
     "@types/bun": "^1.5.0"
   },
   "peerDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   }
 }

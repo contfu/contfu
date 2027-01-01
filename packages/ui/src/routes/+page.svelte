@@ -70,9 +70,35 @@
     <h2 class="mb-4 text-sm text-muted-foreground uppercase tracking-widest">content overview</h2>
     <div class="border border-border bg-card p-4 line-reveal">
       <div class="space-y-1 text-sm">
-        <p><span class="text-muted-foreground">items</span><span class="mx-2 text-muted-foreground">=</span><span class="text-primary font-bold text-lg">{stats.itemCount}</span> <span class="text-muted-foreground text-xs">({stats.itemCount === 1 ? "1 synced page" : `${stats.itemCount} synced pages`})</span></p>
-        <p><span class="text-muted-foreground">collections</span><span class="mx-2 text-muted-foreground">=</span><span class="text-primary font-bold text-lg">{stats.collectionCount}</span> <span class="text-muted-foreground text-xs">({stats.collectionCount === 1 ? "1 content collection" : `${stats.collectionCount} content collections`})</span></p>
-        <p><span class="text-muted-foreground">files</span><span class="mx-2 text-muted-foreground">=</span><span class="text-primary font-bold text-lg">{stats.fileCount}</span> <span class="text-muted-foreground text-xs">({stats.fileCount} found &middot; {stats.downloadedCount} downloaded &middot; {stats.processedCount} processed)</span></p>
+        <p>
+          <span class="text-muted-foreground">items</span><span class="mx-2 text-muted-foreground">
+            =
+          </span><span class="text-primary font-bold text-lg">{stats.itemCount}</span>
+          <span class="text-muted-foreground text-xs">
+            ({stats.itemCount === 1 ? "1 synced page" : `${stats.itemCount} synced pages`})
+          </span>
+        </p>
+        <p>
+          <span class="text-muted-foreground">collections</span><span
+            class="mx-2 text-muted-foreground"
+          >
+            =
+          </span><span class="text-primary font-bold text-lg">{stats.collectionCount}</span>
+          <span class="text-muted-foreground text-xs">
+            ({stats.collectionCount === 1
+              ? "1 content collection"
+              : `${stats.collectionCount} content collections`})
+          </span>
+        </p>
+        <p>
+          <span class="text-muted-foreground">files</span><span class="mx-2 text-muted-foreground">
+            =
+          </span><span class="text-primary font-bold text-lg">{stats.fileCount}</span>
+          <span class="text-muted-foreground text-xs">
+            ({stats.fileCount} found &middot; {stats.downloadedCount} downloaded &middot;
+            {stats.processedCount} processed)
+          </span>
+        </p>
       </div>
     </div>
   </section>
@@ -82,7 +108,9 @@
     <h2 class="mb-4 text-sm text-muted-foreground uppercase tracking-widest">sync status</h2>
     <div class="border border-border bg-card p-4 mb-4">
       <div class="text-sm">
-        <span class="text-muted-foreground">stream</span><span class="mx-2 text-muted-foreground">:</span><span class="{syncColor} font-bold">{syncLabel}</span>
+        <span class="text-muted-foreground">stream</span><span class="mx-2 text-muted-foreground">
+          :
+        </span><span class="{syncColor} font-bold">{syncLabel}</span>
         {#if stats.sync.reason}
           <span class="text-muted-foreground ml-2">({stats.sync.reason})</span>
         {/if}
@@ -93,7 +121,8 @@
       <Alert.Root>
         <Alert.Title>no content synced yet</Alert.Title>
         <Alert.Description>
-          your Local Store is empty. configure the Contfu runtime with a Connector to receive Sync Messages from Contfu.
+          your Local Store is empty. configure the Contfu runtime with a Connector to receive Sync
+          Messages from Contfu.
         </Alert.Description>
       </Alert.Root>
     {:else}

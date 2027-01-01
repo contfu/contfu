@@ -9,16 +9,20 @@ import {
   getCollectionSchemaByName,
   getFilesByItem,
   getItemById,
+  getMediaOptimizer,
   getTypeGenerationInputs,
   listCollections,
+  NO_MEDIA_CAPABILITIES,
   pruneStaleCollectionVersions,
   queryItems,
   createRuntimeEventMonitor,
   createDatabaseClient,
   withDatabase,
+  type MediaOptimizer,
   type QueryItemsInput,
   type RuntimeNotification,
   type RuntimeStatus,
+  type ServerCapabilities,
   type SyncEvent,
 } from "@contfu/contfu";
 import {
@@ -495,15 +499,18 @@ function withServerDatabase(
   };
 }
 
-function createServerEvents(database: Promise<ServerDatabase> | null): AsyncIterable<SyncEvent> {
+function createServerEvents(
+  database: Promise<ServerDatabase> | null,
+  mediaOptimizer?: MediaOptimizer,
+): AsyncIterable<SyncEvent> {
   return {
     [Symbol.asyncIterator](): AsyncIterator<SyncEvent> {
       let instance: Promise<Awaited<ReturnType<typeof createServerContfu>>> | null = null;
       const getInstance = () => {
         if (!instance) {
           instance = database
-            ? database.then((db) => createServerContfu(db))
-            : createServerContfu();
+            ? database.then((db) => createServerContfu(db, mediaOptimizer))
+            : createServerContfu(undefined, mediaOptimizer);
         }
         return instance;
       };
@@ -530,6 +537,8 @@ export type ServerOptions = {
   db?: string;
   port?: number;
   i18n?: ServerI18nOptions;
+  /** Optional media optimizer used by the server (defaults to auto-detection / M4K_URL). */
+  mediaOptimizer?: MediaOptimizer;
   /** Grace period before pruning idle archived collection versions (ms). Default: 24h. Set 0 to disable. */
   versionGracePeriodMs?: number;
 };
@@ -563,7 +572,9 @@ export function createServeOptions(opts: ServerOptions = {}) {
   // instances with an explicit path create their own database and bind every
   // request to it, so separate Bun.serve instances never share state.
   const serverDatabase = db ? createDatabaseClient(db) : null;
-  const runtimeEvents = createRuntimeEventMonitor(createServerEvents(serverDatabase));
+  const runtimeEvents = createRuntimeEventMonitor(
+    createServerEvents(serverDatabase, opts.mediaOptimizer),
+  );
   const route = (handler: RouteHandler) => getRoute(withServerDatabase(handler, serverDatabase));
 
   if (process.env.CONTFU_KEY) {
@@ -591,11 +602,28 @@ export function createServeOptions(opts: ServerOptions = {}) {
     gcTimer.unref?.();
   }
 
+  let cachedOptimizer: Promise<MediaOptimizer> | null = null;
+  const resolveOptimizer = () => {
+    if (!cachedOptimizer) {
+      cachedOptimizer = getMediaOptimizer({ mediaOptimizer: opts.mediaOptimizer });
+    }
+    return cachedOptimizer;
+  };
+
+  const handleCapabilities = async (): Promise<Response> => {
+    const optimizer = await resolveOptimizer();
+    const payload: ServerCapabilities = {
+      media: optimizer.capabilities ?? NO_MEDIA_CAPABILITIES,
+    };
+    return json(payload);
+  };
+
   return {
     port,
     idleTimeout: SERVER_IDLE_TIMEOUT_SECONDS,
     routes: {
       "/api/status": route(() => handleStatus(runtimeEvents)),
+      "/api/capabilities": route(handleCapabilities),
       "/api/collections": route(handleCollections),
       "/api/collections/:name": route(handleCollectionDetail),
       "/api/query-items": route(handleQueryItems),
@@ -605,7 +633,9 @@ export function createServeOptions(opts: ServerOptions = {}) {
       "/api/collections/:collection/items/:id": route(handleItemById),
       "/api/live": route(() => handleLive(runtimeEvents)),
       "/api/types": route(handleTypes),
-      "/files/:path": route(handleFileRequest as RouteHandler),
+      "/files/:path": route((request) =>
+        handleFileRequest(request, { mediaOptimizer: opts.mediaOptimizer }),
+      ),
     },
     fetch(request: Request) {
       const authError = checkBasicAuth(request, basicAuth);

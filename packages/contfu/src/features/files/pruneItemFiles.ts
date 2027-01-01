@@ -1,5 +1,5 @@
 import type { ItemIdentity } from "@contfu/core";
-import { and, eq, notInArray, sql } from "drizzle-orm";
+import { and, count, eq, notInArray } from "drizzle-orm";
 import { db } from "../../infra/db/db";
 import { decodeId } from "../../infra/ids";
 import { fileTable, itemFileTable } from "../../infra/db/schema";
@@ -37,7 +37,7 @@ export function pruneItemFiles(
       .run();
 
     const remaining = ctx
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: count() })
       .from(itemFileTable)
       .where(eq(itemFileTable.fileId, fileId))
       .get();

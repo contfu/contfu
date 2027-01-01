@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.1] - 2027-01-01
+
+### Added
+
+- Add `fetchServerCapabilities`, `assertServerMediaCapabilities`, and `client.assertMediaCapabilities()` for upfront server media capability checks
+
+### Changed
+
+- Update dependencies to latest compatible versions
+
 ## [0.4.0] - 2026-12-30
 
 ### Added

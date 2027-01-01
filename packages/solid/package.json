@@ -39,8 +39,8 @@
     "@contfu/core": "workspace:^0.6.0"
   },
   "devDependencies": {
-    "solid-js": "^1.9.18",
-    "typescript": "^7.0.2"
+    "solid-js": "^1.9.21",
+    "typescript": "^7.1.2"
   },
   "peerDependencies": {
     "solid-js": ">=1"

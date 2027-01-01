@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.13] - 2027-01-01
+
+### Changed
+
+- Update dependencies to latest compatible versions
+
 ## [0.1.12] - 2026-12-30
 
 ### Changed

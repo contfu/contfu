@@ -22,10 +22,16 @@ export async function createOrUpdateMediaMaster(args: {
   metadata: Record<string, unknown>;
   fingerprint: number;
 } | null> {
-  const config = masterConfigFor(args.mediaMaster, args.mediaType);
+  const capabilities = args.mediaOptimizer?.capabilities;
+  const config = masterConfigFor(args.mediaMaster, args.mediaType, capabilities);
   if (!config) return null;
 
-  const fingerprint = mediaConfigFingerprint(args.meta, args.mediaType, args.mediaMaster);
+  const fingerprint = mediaConfigFingerprint(
+    args.meta,
+    args.mediaType,
+    args.mediaMaster,
+    capabilities,
+  );
   const targetExt = config.ext ?? config.format ?? args.originalExt;
   let data = args.input;
   let ext = targetExt;

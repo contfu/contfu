@@ -11,6 +11,7 @@ import type {
 import { FileLoadError, loadFile } from "../features/files/loadFile";
 import { getFile } from "../features/files/getFile";
 import { fileStore as defaultFileStore } from "./media/media-defaults";
+import { autoMediaOptimizer } from "./media/composite-optimizer";
 import { downloadFile } from "../shared/files/managedFileDownload";
 
 export type FileRequestOptions<CMap = unknown> = {
@@ -54,7 +55,8 @@ export async function getMediaOptimizer(
 
   if (process.env.M4K_URL) {
     try {
-      const mod = (await import("@contfu/media-optimizer-remote")) as unknown as {
+      const remotePkg = "@contfu/media-optimizer-remote";
+      const mod = (await import(remotePkg)) as unknown as {
         M4kRemoteOptimizer: new (url: string) => MediaOptimizer;
       };
       return new mod.M4kRemoteOptimizer(process.env.M4K_URL);
@@ -65,16 +67,7 @@ export async function getMediaOptimizer(
     }
   }
 
-  try {
-    const mod = (await import("@contfu/media-optimizer")) as unknown as {
-      M4kOptimizer: new () => MediaOptimizer;
-    };
-    return new mod.M4kOptimizer();
-  } catch (error) {
-    throw new Error(
-      `Failed to load @contfu/media-optimizer. Install the optional dependency or set M4K_URL. ${String(error)}`,
-    );
-  }
+  return autoMediaOptimizer();
 }
 
 function text(body: string, status = 200) {
@@ -232,9 +225,16 @@ export function buildFileOpts(
     const audioBitrate = strParam(url, "ab", "audioBitrate");
     const size = strParam(url, "s", "size");
 
-    if (
-      !(width || height || fps || videoCodec || videoBitrate || audioCodec || audioBitrate || size)
-    ) {
+    if (!(
+      width ||
+      height ||
+      fps ||
+      videoCodec ||
+      videoBitrate ||
+      audioCodec ||
+      audioBitrate ||
+      size
+    )) {
       return null;
     }
 

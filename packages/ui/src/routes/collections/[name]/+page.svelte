@@ -11,7 +11,9 @@
   import * as Card from "#lib/components/ui/card";
   import { onMount } from "svelte";
 
-  const query = $derived(parseItemQueryFromUrl(new URL(page.url.href), { lockedCollection: page.params.name }));
+  const query = $derived(
+    parseItemQueryFromUrl(new URL(page.url.href), { lockedCollection: page.params.name }),
+  );
   const [collections, detail] = $derived(
     await Promise.all([
       getCollectionsQuery(),
@@ -42,14 +44,24 @@
 
 <div class="page-shell space-y-6 p-6">
   <div class="flex items-center justify-between">
-    <h1 class="text-lg"><span class="text-primary">$</span> contfu collections get {collection.name}</h1>
+    <h1 class="text-lg">
+      <span class="text-primary">$</span> contfu collections get {collection.name}
+    </h1>
     <Button href="/collections" variant="ghost" size="sm">&lt;- back</Button>
   </div>
 
   <div class="border border-border bg-card p-4">
     <div class="space-y-1 text-sm">
-      <p><span class="text-muted-foreground">name</span><span class="mx-2 text-muted-foreground">=</span>{collection.name}</p>
-      <p><span class="text-muted-foreground">items</span><span class="mx-2 text-muted-foreground">=</span>{collection.itemCount}</p>
+      <p>
+        <span class="text-muted-foreground">name</span><span class="mx-2 text-muted-foreground">
+          =
+        </span>{collection.name}
+      </p>
+      <p>
+        <span class="text-muted-foreground">items</span><span class="mx-2 text-muted-foreground">
+          =
+        </span>{collection.itemCount}
+      </p>
     </div>
   </div>
 

@@ -1,4 +1,4 @@
-import { eq, or, sql } from "drizzle-orm";
+import { count, eq, or } from "drizzle-orm";
 import { db } from "../../infra/db/db";
 import {
   collectionsTable,
@@ -27,7 +27,7 @@ export function removeCollectionByName(name: string, ctx = db): void {
       tx.delete(itemFileTable).where(eq(itemFileTable.itemId, itemId)).run();
       for (const { fileId } of linkedFiles) {
         const remaining = tx
-          .select({ count: sql<number>`count(*)` })
+          .select({ count: count() })
           .from(itemFileTable)
           .where(eq(itemFileTable.fileId, fileId))
           .all();

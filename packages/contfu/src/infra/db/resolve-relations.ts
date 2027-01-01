@@ -11,6 +11,7 @@ import type { IncludeOption, PlainDateOutput, WithClause } from "@contfu/core";
 import type { ItemWithRelations } from "../../domain/query-types";
 import { db, type DbCtx } from "./db";
 import { collectionsTable, internalLinkTable } from "./schema";
+import { getReadableCollectionVersion } from "./collection-version";
 
 const MAX_DEPTH = 3;
 
@@ -82,6 +83,19 @@ function resolveCollectionSchemaAndVersion(
       .where(and(eq(collectionsTable.name, collectionName), eq(collectionsTable.version, pinned)))
       .get();
     if (pinnedRow) return pinnedRow;
+  }
+  const readableVersion = getReadableCollectionVersion(collectionName, ctx);
+  if (readableVersion !== null) {
+    return ctx
+      .select({ version: collectionsTable.version, schema: collectionsTable.schema })
+      .from(collectionsTable)
+      .where(
+        and(
+          eq(collectionsTable.name, collectionName),
+          eq(collectionsTable.version, readableVersion),
+        ),
+      )
+      .get();
   }
   return ctx
     .select({ version: collectionsTable.version, schema: collectionsTable.schema })

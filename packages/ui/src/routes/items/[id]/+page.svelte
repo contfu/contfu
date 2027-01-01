@@ -57,23 +57,27 @@
           CANDIDATE_ID_RE.test(v)),
     );
   });
-  const lookupResults = $derived(await Promise.all(
-    idsToCheck.map((id) =>
-      getItemByIdQuery(id)
-        .then((found) => (found ? ([id, found] as const) : null))
-        .catch(() => null),
+  const lookupResults = $derived(
+    await Promise.all(
+      idsToCheck.map((id) =>
+        getItemByIdQuery(id)
+          .then((found) => (found ? ([id, found] as const) : null))
+          .catch(() => null),
+      ),
     ),
-  ));
+  );
   const linkedItems = $derived(
-    Object.fromEntries(
-      lookupResults.filter((r): r is readonly [string, ItemData] => r !== null),
-    ),
+    Object.fromEntries(lookupResults.filter((r): r is readonly [string, ItemData] => r !== null)),
   );
   let fileMap = $derived(new Map(typedFiles.map((a) => [a.id, a])));
   let linkedItemMap = $derived(new Map(Object.entries(linkedItems) as [string, ItemData][]));
 
   function linkedItemKey(value: unknown): string | null {
-    return isItemIdentity(value) ? itemIdentityKey(value) : typeof value === "string" ? value : null;
+    return isItemIdentity(value)
+      ? itemIdentityKey(value)
+      : typeof value === "string"
+        ? value
+        : null;
   }
 
   function linkedItem(value: unknown): ItemData | null {
@@ -138,8 +142,7 @@
   function formatPropValue(value: unknown): string {
     if (value === null || value === undefined) return "-";
     if (typeof value === "string") return value;
-    if (typeof value === "number" || typeof value === "boolean")
-      return String(value);
+    if (typeof value === "number" || typeof value === "boolean") return String(value);
     try {
       return JSON.stringify(value);
     } catch {
@@ -149,11 +152,7 @@
 
   function inlineText(inline: Inline): string {
     if (typeof inline === "string") return inline;
-    if (
-      Array.isArray(inline) &&
-      inline.length >= 2 &&
-      typeof inline[1] === "string"
-    ) {
+    if (Array.isArray(inline) && inline.length >= 2 && typeof inline[1] === "string") {
       return inline[1];
     }
     return "";
@@ -269,10 +268,7 @@
                                 class="max-h-60 rounded border"
                               ></video>
                             {:else if file.mediaType === "audio"}
-                              <audio
-                                src={`/files/${file.id}.${file.ext}`}
-                                controls
-                              ></audio>
+                              <audio src={`/files/${file.id}.${file.ext}`} controls></audio>
                             {:else}
                               {element}
                             {/if}
@@ -346,8 +342,7 @@
                           class="max-h-60 rounded border"
                         ></video>
                       {:else if file.mediaType === "audio"}
-                        <audio src={`/files/${file.id}.${file.ext}`} controls
-                        ></audio>
+                        <audio src={`/files/${file.id}.${file.ext}`} controls></audio>
                       {:else}
                         {formatPropValue(value)}
                       {/if}
@@ -401,11 +396,9 @@
           </dl>
         {/if}
       {:else}
-        <pre class="overflow-auto rounded bg-muted p-3 text-xs">{JSON.stringify(
-            itemProps,
-            null,
-            2,
-          )}</pre>
+        <pre class="overflow-auto rounded bg-muted p-3 text-xs">{
+          JSON.stringify(itemProps, null, 2)
+        }</pre>
       {/if}
     </Card.Content>
   </Card.Root>
@@ -437,12 +430,9 @@
     <Card.Content>
       {#if item.content && item.content.length > 0}
         {#if contentView === "json"}
-          <pre
-            class="overflow-auto rounded bg-muted p-3 text-xs">{JSON.stringify(
-              item.content,
-              null,
-              2,
-            )}</pre>
+          <pre class="overflow-auto rounded bg-muted p-3 text-xs">{
+            JSON.stringify(item.content, null, 2)
+          }</pre>
         {:else}
           <div class="space-y-3 text-sm">
             {#each item.content as block}
@@ -476,9 +466,7 @@
                           {part[1]}
                         </a>
                       {:else if part[0] === "c" && part.length === 2}
-                        <code class="rounded bg-muted px-1 py-0.5 text-xs"
-                          >{part[1]}</code
-                        >
+                        <code class="rounded bg-muted px-1 py-0.5 text-xs">{part[1]}</code>
                       {:else if (part[0] === "b" || part[0] === "i") && part.length === 2}
                         <span>{part[1]}</span>
                       {/if}
@@ -486,8 +474,7 @@
                   {/each}
                 </blockquote>
               {:else if block[0] === "c"}
-                <pre
-                  class="overflow-auto rounded bg-muted p-3 text-xs">{block[2]}</pre>
+                <pre class="overflow-auto rounded bg-muted p-3 text-xs">{block[2]}</pre>
               {:else if block[0] === "i"}
                 <div class="space-y-1">
                   <img
@@ -521,7 +508,9 @@
                   <Table.Root class="w-full text-sm">
                     <Table.Body>
                       {#each block[2] as row, rowIdx}
-                        <Table.Row class="border-b last:border-b-0 hover:[&,&>svelte-css-wrapper]:[&>th,td]:bg-transparent">
+                        <Table.Row
+                          class="border-b last:border-b-0 hover:[&,&>svelte-css-wrapper]:[&>th,td]:bg-transparent"
+                        >
                           {#each row as cell}
                             <Table.Cell class="p-2 align-top">
                               {tableCellText(cell)}
@@ -533,12 +522,9 @@
                   </Table.Root>
                 </div>
               {:else}
-                <pre
-                  class="overflow-auto rounded bg-muted p-3 text-xs">{JSON.stringify(
-                    block,
-                    null,
-                    2,
-                  )}</pre>
+                <pre class="overflow-auto rounded bg-muted p-3 text-xs">{
+                  JSON.stringify(block, null, 2)
+                }</pre>
               {/if}
             {/each}
           </div>

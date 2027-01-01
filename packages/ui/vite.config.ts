@@ -1,7 +1,7 @@
 import { sveltekit, type Config as SvelteKitConfig } from "@sveltejs/kit/vite";
 import { vitePreprocess } from "@sveltejs/vite-plugin-svelte";
 import tailwindcss from "@tailwindcss/vite";
-import adapter from "svelte-adapter-bun";
+import adapter from "@sveltejs/adapter-bun";
 import { defineConfig } from "vite";
 
 const svelteKitConfig = {

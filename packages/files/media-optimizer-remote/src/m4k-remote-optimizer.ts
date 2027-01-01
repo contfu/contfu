@@ -1,5 +1,5 @@
 import type {
-  ImageFormat,
+  FullMediaCapabilities,
   MediaConvertOpts,
   MediaOptimizer,
   MediaTransform,
@@ -153,7 +153,35 @@ function toRemoteAudioOptions(
   return audioOpt;
 }
 
-export class M4kRemoteOptimizer implements MediaOptimizer {
+const M4K_REMOTE_CAPABILITIES: FullMediaCapabilities = {
+  image: {
+    formats: [
+      "avif",
+      "webp",
+      "jpeg",
+      "png",
+      "tiff",
+      "dz",
+      "ppm",
+      "fits",
+      "gif",
+      "svg",
+      "heif",
+      "heic",
+      "pdf",
+      "jp2",
+    ],
+    resizeFit: ["cover", "contain", "fill", "inside", "outside"],
+    rotate: "any",
+    crop: true,
+    metadataControl: true,
+  },
+  video: { formats: ["mp4", "webm", "mov"] },
+  audio: { formats: ["mp3", "aac", "ogg", "flac", "wav", "opus"] },
+};
+
+export class M4kRemoteOptimizer implements MediaOptimizer<FullMediaCapabilities> {
+  readonly capabilities: FullMediaCapabilities = M4K_REMOTE_CAPABILITIES;
   private readonly host: string;
 
   constructor(options: M4kRemoteOptimizerOptions) {
@@ -196,14 +224,15 @@ export class M4kRemoteOptimizer implements MediaOptimizer {
           (v: number | undefined) => v ?? undefined,
         );
 
+        const { fit: baseFit, ...restBase } = opts.base ?? {};
         const imageOpt: RemoteImageOptions = {
-          ...opts.base,
-          format: format as ImageFormat,
-          ext: format as ImageFormat,
+          ...restBase,
+          format: format as ImageOptions["format"],
+          ext: format as ImageOptions["ext"],
           quality,
         };
         if (width || height) {
-          imageOpt.resize = { width, height, fit: "inside" };
+          imageOpt.resize = { width, height, fit: baseFit ?? "inside" };
         }
         m4kOpts.push(imageOpt);
         pathTemplates.push({ width, height, ext: format, quality });

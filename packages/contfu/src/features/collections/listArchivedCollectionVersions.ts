@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { db } from "../../infra/db/db";
+import { readableCollectionVersionSql } from "../../infra/db/collection-version";
 import { collectionsTable } from "../../infra/db/schema";
 
 export type ArchivedCollectionVersion = {
@@ -18,7 +19,7 @@ export function listArchivedCollectionVersions(ctx = db): ArchivedCollectionVers
     })
     .from(collectionsTable)
     .where(
-      sql`${collectionsTable.version} < (SELECT MAX(c2.version) FROM collections c2 WHERE c2.name = ${collectionsTable.name})`,
+      sql`${collectionsTable.version} < ${readableCollectionVersionSql(collectionsTable.name)}`,
     )
     .all();
 }

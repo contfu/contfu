@@ -7,7 +7,7 @@ import {
   type EffectiveCollectionI18nConfig,
   type RefTargets,
 } from "@contfu/core";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
 import { applyComponentCatalog } from "./applyComponentCatalog";
 import { db } from "../../infra/db/db";
 import { collectionsTable, componentCatalogTable } from "../../infra/db/schema";
@@ -48,8 +48,31 @@ export function setCollection(
     })
   ) {
     nextVersion = existingVersion + 1;
-  } else if (existing && nextVersion < existingVersion) {
-    nextVersion = existingVersion;
+  } else if (existing && isValidSchemaVersion(schemaVersion) && nextVersion < existingVersion) {
+    // Authoritative server schemaVersion is lower than the local MAX(version).
+    // Prune stale unpopulated higher collection versions so the collection recovers
+    // cleanly instead of staying ratcheted to an empty version.
+    ctx
+      .delete(collectionsTable)
+      .where(
+        and(
+          eq(collectionsTable.name, name),
+          gt(collectionsTable.version, nextVersion),
+          sql`NOT EXISTS (SELECT 1 FROM items i WHERE i.collection = ${collectionsTable.name} AND i.version = ${collectionsTable.version})`,
+        ),
+      )
+      .run();
+
+    const remainingHighest = ctx
+      .select({ version: collectionsTable.version })
+      .from(collectionsTable)
+      .where(eq(collectionsTable.name, name))
+      .orderBy(desc(collectionsTable.version))
+      .limit(1)
+      .get();
+    if (remainingHighest && remainingHighest.version > nextVersion) {
+      nextVersion = remainingHighest.version;
+    }
   }
 
   const now = Date.now();

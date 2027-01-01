@@ -76,7 +76,9 @@
       {#each block[1] as inline}<Inline {inline} />{/each}
     </components.p>
   {:else}
-    <p>{#each block[1] as inline}<Inline {inline} />{/each}</p>
+    <p>
+      {#each block[1] as inline}<Inline {inline} />{/each}
+    </p>
   {/if}
 {:else if isH1(block)}
   {#if components.h1}
@@ -84,7 +86,9 @@
       {#each block[1] as inline}<Inline {inline} />{/each}
     </components.h1>
   {:else}
-    <h1>{#each block[1] as inline}<Inline {inline} />{/each}</h1>
+    <h1>
+      {#each block[1] as inline}<Inline {inline} />{/each}
+    </h1>
   {/if}
 {:else if isH2(block)}
   {#if components.h2}
@@ -92,7 +96,9 @@
       {#each block[1] as inline}<Inline {inline} />{/each}
     </components.h2>
   {:else}
-    <h2>{#each block[1] as inline}<Inline {inline} />{/each}</h2>
+    <h2>
+      {#each block[1] as inline}<Inline {inline} />{/each}
+    </h2>
   {/if}
 {:else if isH3(block)}
   {#if components.h3}
@@ -100,19 +106,29 @@
       {#each block[1] as inline}<Inline {inline} />{/each}
     </components.h3>
   {:else}
-    <h3>{#each block[1] as inline}<Inline {inline} />{/each}</h3>
+    <h3>
+      {#each block[1] as inline}<Inline {inline} />{/each}
+    </h3>
   {/if}
 {:else if isQuote(block)}
   {#if components.blockquote}
     <components.blockquote {block}>
       {#each block[1] as child}
-        {#if isInline(child)}<Inline inline={child} />{:else}<Block block={child} {components} />{/if}
+        {#if isInline(child)}
+          <Inline inline={child} />
+        {:else}
+          <Block block={child} {components} />
+        {/if}
       {/each}
     </components.blockquote>
   {:else}
     <blockquote>
       {#each block[1] as child}
-        {#if isInline(child)}<Inline inline={child} />{:else}<Block block={child} {components} />{/if}
+        {#if isInline(child)}
+          <Inline inline={child} />
+        {:else}
+          <Block block={child} {components} />
+        {/if}
       {/each}
     </blockquote>
   {/if}
@@ -128,7 +144,11 @@
       {#each inlineItems(block.slice(1) as (InlineType | BlockType)[][]) as item}
         <li>
           {#each item as child}
-            {#if isInline(child)}<Inline inline={child} />{:else}<Block block={child} {components} />{/if}
+            {#if isInline(child)}
+              <Inline inline={child} />
+            {:else}
+              <Block block={child} {components} />
+            {/if}
           {/each}
         </li>
       {/each}
@@ -138,7 +158,11 @@
       {#each inlineItems(block.slice(1) as (InlineType | BlockType)[][]) as item}
         <li>
           {#each item as child}
-            {#if isInline(child)}<Inline inline={child} />{:else}<Block block={child} {components} />{/if}
+            {#if isInline(child)}
+              <Inline inline={child} />
+            {:else}
+              <Block block={child} {components} />
+            {/if}
           {/each}
         </li>
       {/each}
@@ -150,7 +174,11 @@
       {#each inlineItems(block.slice(1) as (InlineType | BlockType)[][]) as item}
         <li>
           {#each item as child}
-            {#if isInline(child)}<Inline inline={child} />{:else}<Block block={child} {components} />{/if}
+            {#if isInline(child)}
+              <Inline inline={child} />
+            {:else}
+              <Block block={child} {components} />
+            {/if}
           {/each}
         </li>
       {/each}
@@ -160,7 +188,11 @@
       {#each inlineItems(block.slice(1) as (InlineType | BlockType)[][]) as item}
         <li>
           {#each item as child}
-            {#if isInline(child)}<Inline inline={child} />{:else}<Block block={child} {components} />{/if}
+            {#if isInline(child)}
+              <Inline inline={child} />
+            {:else}
+              <Block block={child} {components} />
+            {/if}
           {/each}
         </li>
       {/each}
@@ -174,7 +206,15 @@
           {#each block[2].slice(0, 1) as row}
             <tr>
               {#each row as cell}
-                <th>{#each cell as c}{#if isInline(c)}<Inline inline={c} />{:else}<Block block={c} {components} />{/if}{/each}</th>
+                <th>
+                  {#each cell as c}
+                    {#if isInline(c)}
+                      <Inline inline={c} />
+                    {:else}
+                      <Block block={c} {components} />
+                    {/if}
+                  {/each}
+                </th>
               {/each}
             </tr>
           {/each}
@@ -184,7 +224,11 @@
         {#each block[2].slice(block[1] ? 1 : 0) as row}
           <tr>
             {#each row as cell}
-              <td>{#each cell as c}{#if isInline(c)}<Inline inline={c} />{:else}<Block block={c} {components} />{/if}{/each}</td>
+              <td>
+                {#each cell as c}
+                  {#if isInline(c)}<Inline inline={c} />{:else}<Block block={c} {components} />{/if}
+                {/each}
+              </td>
             {/each}
           </tr>
         {/each}
@@ -197,7 +241,15 @@
           {#each block[2].slice(0, 1) as row}
             <tr>
               {#each row as cell}
-                <th>{#each cell as c}{#if isInline(c)}<Inline inline={c} />{:else}<Block block={c} {components} />{/if}{/each}</th>
+                <th>
+                  {#each cell as c}
+                    {#if isInline(c)}
+                      <Inline inline={c} />
+                    {:else}
+                      <Block block={c} {components} />
+                    {/if}
+                  {/each}
+                </th>
               {/each}
             </tr>
           {/each}
@@ -207,7 +259,11 @@
         {#each block[2].slice(block[1] ? 1 : 0) as row}
           <tr>
             {#each row as cell}
-              <td>{#each cell as c}{#if isInline(c)}<Inline inline={c} />{:else}<Block block={c} {components} />{/if}{/each}</td>
+              <td>
+                {#each cell as c}
+                  {#if isInline(c)}<Inline inline={c} />{:else}<Block block={c} {components} />{/if}
+                {/each}
+              </td>
             {/each}
           </tr>
         {/each}

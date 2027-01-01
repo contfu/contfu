@@ -38,6 +38,7 @@ type SvelteServerComponentProps = {
 const hydrationDir = join(import.meta.dir, ".tmp-hydration");
 await mkdir(hydrationDir, { recursive: true });
 const clientSvelte = import.meta.resolve("svelte").replace("index-server", "index-client");
+await import(clientSvelte.replace(/src\/index-client\.js$/, "src/internal/init-operations.js"));
 for (const name of ["Block", "Inline"]) {
   const source = await Bun.file(join(import.meta.dir, `${name}.svelte`)).text();
   const code = compile(source, { generate: "client", filename: `${name}.svelte` })

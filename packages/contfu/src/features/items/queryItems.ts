@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gte, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import { db } from "../../infra/db/db";
+import { readableCollectionVersionSql } from "../../infra/db/collection-version";
 import { propsWithLocale } from "../../infra/db/mappers";
 import { itemsTable } from "../../infra/db/schema";
 import type { ItemData } from "../../infra/types/content-types";
@@ -242,7 +243,7 @@ export function queryItems(input: QueryItemsInput = {}, ctx = db): QueryItemsRes
   const sortDirection = normalizeSortDirection(input.sortDirection);
 
   const whereConditions: SQL[] = [
-    sql`${itemsTable.version} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection})`,
+    sql`${itemsTable.version} = ${readableCollectionVersionSql(itemsTable.collection)}`,
   ];
 
   if (input.onlyDeleted) {
