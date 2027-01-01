@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import type { MediaMasterConfig, VariantResult } from "../../domain/media";
+import type { MediaCapabilities, MediaMasterConfig, VariantResult } from "../../domain/media";
 import { db } from "../../infra/db/db";
 import { fileTable, mediaMasterTable } from "../../infra/db/schema";
 import { encodeId } from "../../infra/ids";
@@ -20,6 +20,7 @@ export async function rederiveFileFromMediaMaster(args: {
     processed: { data: Buffer; ext: string; variants: VariantResult[] },
   ) => Promise<void>;
   mediaMaster?: false | MediaMasterConfig;
+  capabilities?: MediaCapabilities;
 }): Promise<void> {
   const id = encodeId(args.file.id);
   const meta = args.file.meta ?? {};
@@ -35,7 +36,12 @@ export async function rederiveFileFromMediaMaster(args: {
     meta,
   );
   await args.writeOutputs?.(id, processed);
-  const nextFingerprint = mediaConfigFingerprint(meta, args.file.mediaType, args.mediaMaster);
+  const nextFingerprint = mediaConfigFingerprint(
+    meta,
+    args.file.mediaType,
+    args.mediaMaster,
+    args.capabilities,
+  );
   db.update(fileTable)
     .set({
       data: processed.data,

@@ -1,5 +1,6 @@
 import { and, lt, sql } from "drizzle-orm";
 import { db } from "../../infra/db/db";
+import { readableCollectionVersionSql } from "../../infra/db/collection-version";
 import { collectionsTable } from "../../infra/db/schema";
 
 /**
@@ -16,7 +17,7 @@ export function pruneStaleCollectionVersions(
     .delete(collectionsTable)
     .where(
       and(
-        sql`${collectionsTable.version} < (SELECT MAX(c2.version) FROM collections c2 WHERE c2.name = ${collectionsTable.name})`,
+        sql`${collectionsTable.version} < ${readableCollectionVersionSql(collectionsTable.name)}`,
         lt(collectionsTable.lastAccessedAt, cutoff),
       ),
     )

@@ -1,5 +1,6 @@
 import { and, count, isNull, sql } from "drizzle-orm";
 import { db } from "../../infra/db/db";
+import { readableCollectionVersionSql } from "../../infra/db/collection-version";
 import { itemsTable } from "../../infra/db/schema";
 
 export function countItems(ctx = db) {
@@ -9,7 +10,7 @@ export function countItems(ctx = db) {
     .where(
       and(
         isNull(itemsTable.deletedAt),
-        sql`${itemsTable.version} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection})`,
+        sql`${itemsTable.version} = ${readableCollectionVersionSql(itemsTable.collection)}`,
       ),
     )
     .get()!;

@@ -37,9 +37,9 @@
     "ts-essentials": "^10.2.1"
   },
   "peerDependencies": {
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "optionalDependencies": {
-    "eventsource": "^5.1.5"
+    "eventsource": "^5.1.9"
   }
 }

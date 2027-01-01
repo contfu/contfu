@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.2.1] - 2027-01-01
+
+### Added
+
+- Expose `GET /api/capabilities` returning `{ media: MediaCapabilities }` and support `mediaOptimizer` in `ServerOptions`
+
+### Changed
+
+- Update dependencies to latest compatible versions
+
 ## [0.2.0] - 2026-12-30
 
 ### Added

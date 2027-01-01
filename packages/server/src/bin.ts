@@ -1,5 +1,15 @@
 import { parseArgs } from "node:util";
 
+if (Bun.argv[2] === "healthcheck") {
+  const port = process.env.PORT || "3001";
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/api/items`);
+    process.exit(response.ok ? 0 : 1);
+  } catch {
+    process.exit(1);
+  }
+}
+
 const { values } = parseArgs({
   args: Bun.argv.slice(2),
   options: {

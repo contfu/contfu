@@ -1,5 +1,5 @@
 import type { ItemIdentity } from "@contfu/core";
-import { and, eq, sql } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { db } from "../../infra/db/db";
 import { fileTable, itemFileTable } from "../../infra/db/schema";
 
@@ -19,7 +19,7 @@ export function deleteFilesByItem(itemId: ItemIdentity, ctx = db, itemVersion?: 
 
   for (const { fileId } of linkedFiles) {
     const remaining = ctx
-      .select({ count: sql<number>`count(*)` })
+      .select({ count: count() })
       .from(itemFileTable)
       .where(eq(itemFileTable.fileId, fileId))
       .all();

@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.1.13] - 2027-01-01
+
+### Added
+
+- Declare `FullMediaCapabilities` on `M4kOptimizer` and forward `base.fit` in image optimization
+
+### Changed
+
+- Update dependencies to latest compatible versions
+
 ## [0.1.12] - 2026-12-30
 
 ### Changed

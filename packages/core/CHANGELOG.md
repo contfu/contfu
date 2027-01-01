@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.6.1] - 2027-01-01
+
+### Added
+
+- Add shared `MediaCapabilities`, `ServerCapabilities`, and runtime validation helpers (`validateMediaCapabilities`, `assertMediaCapabilities`, `MediaCapabilityError`)
+
+### Changed
+
+- Update dependencies to latest compatible versions
+
+### Fixed
+
+- Prevent collection version bumps from stranding items
+
 ## [0.6.0] - 2026-12-30
 
 ### Added

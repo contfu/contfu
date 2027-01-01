@@ -25,11 +25,16 @@ import {
 import type { ItemEvent, StreamEvent } from "@contfu/connect";
 import type { FileStore } from "./domain/files";
 import type { ClientI18nConfig, LocaleScope } from "./domain/i18n";
-import type {
-  MediaMasterConfig,
-  MediaOptimizer,
-  MediaVariants,
-  TransformMediaRule,
+import {
+  assertMediaCapabilities,
+  NO_MEDIA_CAPABILITIES,
+  type BuiltInMediaCapabilities,
+  type MediaCapabilities,
+  type MediaMasterConfig,
+  type MediaOptimizer,
+  type MediaVariants,
+  type ServerCapabilities,
+  type TransformMediaRule,
 } from "./domain/media";
 import type { QueryLocale, TypedContfuClient } from "./domain/query-types";
 import { findItems } from "./features/items/findItems";
@@ -37,19 +42,23 @@ import { pruneCollectionVersionsForContract } from "./features/collections/prune
 import { connect } from "./connect";
 import { db, withDatabase } from "./infra/db/db";
 import { handleFileRequest as handleFileRequestImpl } from "./infra/http";
+import { autoMediaOptimizer } from "./infra/media/composite-optimizer";
 import { fileStore as defaultFileStore } from "./infra/media/media-defaults";
 
-export type ContfuOptions<CMap = unknown> = {
+export type ContfuOptions<
+  CMap = unknown,
+  Caps extends MediaCapabilities = BuiltInMediaCapabilities,
+> = {
   /** Read local content without opening a sync connection, even when a key is configured. */
   offline?: boolean;
   fileStore?: FileStore;
-  mediaOptimizer?: MediaOptimizer;
+  mediaOptimizer?: MediaOptimizer<Caps>;
   /** Sync-time media conversion rules (format constraints, include/exclude filters). */
-  transformMedia?: TransformMediaRule<CMap>[];
+  transformMedia?: TransformMediaRule<CMap, NoInfer<Caps>>[];
   /** Named variant presets for on-demand serving and optional sync-time pre-generation. */
-  mediaVariants?: MediaVariants<CMap>;
+  mediaVariants?: MediaVariants<CMap, NoInfer<Caps>>;
   /** Canonical local masters for reprocessing without redownloading. Default: enabled. */
-  mediaMaster?: false | MediaMasterConfig;
+  mediaMaster?: false | MediaMasterConfig<NoInfer<Caps>>;
   /** Authentication key. Falls back to process.env.CONTFU_KEY. */
   key?: string;
   /** Cache optimized file variants in the database. Default: true */
@@ -74,15 +83,36 @@ export type ContfuOptions<CMap = unknown> = {
 
 export type SyncEvent = ItemEvent | StreamEvent;
 
-export type ContfuInstance<CMap> = {
+export type ContfuInstance<CMap, Caps extends MediaCapabilities = BuiltInMediaCapabilities> = {
   query: TypedContfuClient<CMap>;
   fileStore: FileStore;
+  mediaOptimizer: MediaOptimizer<Caps>;
+  capabilities: ServerCapabilities;
   events: AsyncIterable<SyncEvent>;
   handleFileRequest(request: Request, filePath: string): Promise<Response>;
 };
 
-export function contfu<CMap = unknown>(options: ContfuOptions<CMap> = {}): ContfuInstance<CMap> {
+export function contfu<CMap = unknown, Caps extends MediaCapabilities = BuiltInMediaCapabilities>(
+  options: ContfuOptions<CMap, Caps> = {},
+): ContfuInstance<CMap, Caps> {
   const fileStore = options.fileStore ?? defaultFileStore;
+  const mediaOptimizer =
+    options.mediaOptimizer ?? (autoMediaOptimizer() as unknown as MediaOptimizer<Caps>);
+
+  if (mediaOptimizer.capabilities) {
+    assertMediaCapabilities(
+      {
+        transformMedia: options.transformMedia,
+        mediaVariants: options.mediaVariants,
+        mediaMaster: options.mediaMaster,
+      },
+      mediaOptimizer.capabilities,
+    );
+  }
+
+  const capabilities: ServerCapabilities = {
+    media: mediaOptimizer.capabilities ?? NO_MEDIA_CAPABILITIES,
+  };
   const key = options.key ?? process.env.CONTFU_KEY;
   const targetDb = options.database ?? db;
   const contractVersions = options.contract?.collections;
@@ -104,14 +134,19 @@ export function contfu<CMap = unknown>(options: ContfuOptions<CMap> = {}): Contf
       contractVersions,
     ),
     fileStore,
+    mediaOptimizer,
+    capabilities,
     events:
       key && !options.offline
-        ? createHotEventStream(key, fileStore, options)
+        ? createHotEventStream(key, fileStore, mediaOptimizer, options)
         : emptyAsyncIterable(),
     handleFileRequest: (request, filePath) => {
       const handle = () =>
         handleFileRequestImpl<CMap>(request, filePath, {
           ...options,
+          mediaOptimizer,
+          mediaVariants: options.mediaVariants as MediaVariants<CMap> | undefined,
+          mediaMaster: options.mediaMaster as false | MediaMasterConfig | undefined,
           key,
           fileStore,
           cacheOptimizedFiles: options.offline ? false : options.cacheOptimizedFiles,
@@ -130,10 +165,11 @@ type Subscriber = {
 const HOT_STREAM_INITIAL_RESTART_DELAY_MS = 1_000;
 const HOT_STREAM_MAX_RESTART_DELAY_MS = 30_000;
 
-function createHotEventStream<CMap>(
+function createHotEventStream<CMap, Caps extends MediaCapabilities>(
   key: string,
   fileStore: FileStore,
-  options: ContfuOptions<CMap>,
+  mediaOptimizer: MediaOptimizer<Caps>,
+  options: ContfuOptions<CMap, Caps>,
 ): AsyncIterable<SyncEvent> {
   const subscribers = new Set<Subscriber>();
   let completed = false;
@@ -165,10 +201,10 @@ function createHotEventStream<CMap>(
           reconnect: true,
           key: Buffer.from(key, "base64url"),
           fileStore,
-          mediaOptimizer: options.mediaOptimizer,
-          transformMedia: options.transformMedia,
-          mediaVariants: options.mediaVariants,
-          mediaMaster: options.mediaMaster,
+          mediaOptimizer,
+          transformMedia: options.transformMedia as TransformMediaRule<CMap>[] | undefined,
+          mediaVariants: options.mediaVariants as MediaVariants<CMap> | undefined,
+          mediaMaster: options.mediaMaster as false | MediaMasterConfig | undefined,
           localFiles: options.localFiles ?? true,
           mediaQueueConcurrency: options.mediaQueueConcurrency ?? 2,
           commandResults: false,

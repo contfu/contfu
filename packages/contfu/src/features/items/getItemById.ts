@@ -1,6 +1,10 @@
 import type { ContractVersionMap, ItemIdentity } from "@contfu/core";
 import { and, asc, desc, eq, isNotNull, isNull, type SQL } from "drizzle-orm";
 import { db as defaultDb } from "../../infra/db/db";
+import {
+  getReadableCollectionVersion,
+  getReadableCollectionVersions,
+} from "../../infra/db/collection-version";
 import { propsWithLocale } from "../../infra/db/mappers";
 import { resolveIncludes } from "../../infra/db/resolve-includes";
 import { resolveRelations } from "../../infra/db/resolve-relations";
@@ -40,7 +44,7 @@ export function getItemById(
     .limit(1)
     .get();
   if (latest) {
-    if (isValidSchemaVersion(requested) && requested < latest.version) {
+    if (isValidSchemaVersion(requested)) {
       const pinned = ctx
         .select({ version: collectionsTable.version })
         .from(collectionsTable)
@@ -48,22 +52,24 @@ export function getItemById(
         .get();
       if (pinned) {
         targetVersion = requested;
-        try {
-          ctx
-            .update(collectionsTable)
-            .set({ lastAccessedAt: Date.now() })
-            .where(
-              and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)),
-            )
-            .run();
-        } catch {
-          // Read-only SQLite replicas cannot update lastAccessedAt; reads still succeed.
+        if (requested < latest.version) {
+          try {
+            ctx
+              .update(collectionsTable)
+              .set({ lastAccessedAt: Date.now() })
+              .where(
+                and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)),
+              )
+              .run();
+          } catch {
+            // Read-only SQLite replicas cannot update lastAccessedAt; reads still succeed.
+          }
         }
       } else {
-        targetVersion = latest.version;
+        targetVersion = getReadableCollectionVersion(collection, ctx) ?? latest.version;
       }
     } else {
-      targetVersion = latest.version;
+      targetVersion = getReadableCollectionVersion(collection, ctx) ?? latest.version;
     }
   }
 
@@ -131,6 +137,7 @@ export function getItemById(
   }
 
   const schemas = new Map<string, CollectionSchema>();
+  const readableVersionByCollection = getReadableCollectionVersions(ctx);
   const schemaRows = ctx
     .select({
       name: collectionsTable.name,
@@ -140,9 +147,22 @@ export function getItemById(
     .from(collectionsTable)
     .orderBy(asc(collectionsTable.version))
     .all();
+  const availableVersionsByCollection = new Map<string, Set<number>>();
+  for (const entry of schemaRows) {
+    let versions = availableVersionsByCollection.get(entry.name);
+    if (!versions) {
+      versions = new Set();
+      availableVersionsByCollection.set(entry.name, versions);
+    }
+    versions.add(entry.version);
+  }
   for (const entry of schemaRows) {
     const pinned = options?.contract?.[entry.name];
-    if (isValidSchemaVersion(pinned) && entry.version > pinned) continue;
+    const hasPinned =
+      isValidSchemaVersion(pinned) &&
+      (availableVersionsByCollection.get(entry.name)?.has(pinned) ?? false);
+    const targetVer = hasPinned ? pinned : readableVersionByCollection.get(entry.name);
+    if (targetVer !== undefined && entry.version > targetVer) continue;
     schemas.set(entry.name, entry.schema);
   }
   return formatPlainDateResults(item, schemas, options?.plainDatesAs ?? "string");

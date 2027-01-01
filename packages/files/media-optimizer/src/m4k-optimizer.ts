@@ -1,5 +1,5 @@
 import type {
-  ImageFormat,
+  FullMediaCapabilities,
   MediaConvertOpts,
   MediaOptimizer,
   MediaTransform,
@@ -214,7 +214,35 @@ export function toM4kAudioOptions(
   return audioOpt;
 }
 
-export class M4kOptimizer implements MediaOptimizer {
+const M4K_FULL_CAPABILITIES: FullMediaCapabilities = {
+  image: {
+    formats: [
+      "avif",
+      "webp",
+      "jpeg",
+      "png",
+      "tiff",
+      "dz",
+      "ppm",
+      "fits",
+      "gif",
+      "svg",
+      "heif",
+      "heic",
+      "pdf",
+      "jp2",
+    ],
+    resizeFit: ["cover", "contain", "fill", "inside", "outside"],
+    rotate: "any",
+    crop: true,
+    metadataControl: true,
+  },
+  video: { formats: ["mp4", "webm", "mov"] },
+  audio: { formats: ["mp3", "aac", "ogg", "flac", "wav", "opus"] },
+};
+
+export class M4kOptimizer implements MediaOptimizer<FullMediaCapabilities> {
+  readonly capabilities: FullMediaCapabilities = M4K_FULL_CAPABILITIES;
   async metadata(
     input: Buffer | ReadableStream,
     mediaType: "image" | "video" | "audio",
@@ -267,7 +295,8 @@ export class M4kOptimizer implements MediaOptimizer {
         const path = `${base}${w || h ? "/" : ""}${w}${h}.${format}`;
 
         let buffer: Buffer | undefined;
-        if (canUseBunImage(buf, { format, width, height, resizeFit: "inside", ...baseTransform })) {
+        const resizeFit = baseTransform?.fit ?? "inside";
+        if (canUseBunImage(buf, { format, width, height, resizeFit, ...baseTransform })) {
           buffer = await processWithBunImage(buf, {
             format: format as "jpeg" | "png" | "webp",
             width,
@@ -277,14 +306,15 @@ export class M4kOptimizer implements MediaOptimizer {
         }
 
         if (!buffer) {
+          const { fit: _fit, ...restBase } = baseTransform ?? {};
           const imageOpt: ImageOptions = {
-            format: format as ImageFormat,
-            ext: format as ImageFormat,
+            format: format as ImageOptions["format"],
+            ext: format as ImageOptions["ext"],
             quality,
-            ...baseTransform,
+            ...restBase,
           };
           if (width || height) {
-            imageOpt.resize = { width, height, fit: "inside" };
+            imageOpt.resize = { width, height, fit: resizeFit };
           }
           const iterable = processImage(toAsyncIterable(buf), imageOpt);
           if (!iterable) continue;

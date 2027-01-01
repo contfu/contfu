@@ -1,5 +1,10 @@
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
 import { db as defaultDb } from "../../infra/db/db";
+import {
+  getReadableCollectionVersion,
+  getReadableCollectionVersions,
+  readableCollectionVersionSql,
+} from "../../infra/db/collection-version";
 import { collectionsTable, itemsTable } from "../../infra/db/schema";
 import { propsWithLocale } from "../../infra/db/mappers";
 import { resolveIncludes } from "../../infra/db/resolve-includes";
@@ -115,8 +120,8 @@ function resolveCollectionVersion(
     .limit(1)
     .get();
   if (!latest) return undefined;
-  if (!isValidSchemaVersion(requested) || requested >= latest.version) {
-    return latest.version;
+  if (!isValidSchemaVersion(requested)) {
+    return getReadableCollectionVersion(collection, ctx) ?? latest.version;
   }
 
   const pinned = ctx
@@ -124,16 +129,20 @@ function resolveCollectionVersion(
     .from(collectionsTable)
     .where(and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)))
     .get();
-  if (!pinned) return latest.version;
+  if (!pinned) {
+    return getReadableCollectionVersion(collection, ctx) ?? latest.version;
+  }
 
-  try {
-    ctx
-      .update(collectionsTable)
-      .set({ lastAccessedAt: Date.now() })
-      .where(and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)))
-      .run();
-  } catch {
-    // Read-only SQLite replicas cannot update lastAccessedAt; reads still succeed.
+  if (requested < latest.version) {
+    try {
+      ctx
+        .update(collectionsTable)
+        .set({ lastAccessedAt: Date.now() })
+        .where(and(eq(collectionsTable.name, collection), eq(collectionsTable.version, requested)))
+        .run();
+    } catch {
+      // Read-only SQLite replicas cannot update lastAccessedAt; reads still succeed.
+    }
   }
   return requested;
 }
@@ -199,11 +208,11 @@ function buildWhere(
       ([name, version]) => sql`WHEN ${name} THEN ${version}`,
     );
     conditions.push(
-      sql`${itemsTable.version} = CASE ${itemsTable.collection} ${sql.join(cases, sql` `)} ELSE (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection}) END`,
+      sql`${itemsTable.version} = CASE ${itemsTable.collection} ${sql.join(cases, sql` `)} ELSE ${readableCollectionVersionSql(itemsTable.collection)} END`,
     );
   } else {
     conditions.push(
-      sql`${itemsTable.version} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${itemsTable.collection})`,
+      sql`${itemsTable.version} = ${readableCollectionVersionSql(itemsTable.collection)}`,
     );
   }
 
@@ -321,7 +330,7 @@ export function findItems(
   const contentCollections = new Set<string>();
   const schemas = new Map<string, CollectionSchema>();
   const activeVersionByCollection = new Map<string, number>();
-  const latestVersionByCollection = new Map<string, number>();
+  const readableVersionByCollection = getReadableCollectionVersions(ctx);
   const schemaRows = ctx
     .select({
       name: collectionsTable.name,
@@ -331,10 +340,22 @@ export function findItems(
     .from(collectionsTable)
     .orderBy(asc(collectionsTable.version))
     .all();
+  const availableVersionsByCollection = new Map<string, Set<number>>();
   for (const row of schemaRows) {
-    latestVersionByCollection.set(row.name, row.version);
+    let versions = availableVersionsByCollection.get(row.name);
+    if (!versions) {
+      versions = new Set();
+      availableVersionsByCollection.set(row.name, versions);
+    }
+    versions.add(row.version);
+  }
+  for (const row of schemaRows) {
     const pinned = contract?.[row.name];
-    if (isValidSchemaVersion(pinned) && row.version > pinned) continue;
+    const hasPinned =
+      isValidSchemaVersion(pinned) &&
+      (availableVersionsByCollection.get(row.name)?.has(pinned) ?? false);
+    const targetVersion = hasPinned ? pinned : readableVersionByCollection.get(row.name);
+    if (targetVersion !== undefined && row.version > targetVersion) continue;
     activeVersionByCollection.set(row.name, row.version);
     if (row.schema && typeof row.schema === "object") schemas.set(row.name, row.schema);
     if (row.schema && typeof row.schema === "object" && "$content" in row.schema) {
@@ -346,10 +367,11 @@ export function findItems(
 
   const pinnedCollections = new Map<string, number>();
   if (contract && resolvedVersion === undefined) {
-    for (const [name, version] of activeVersionByCollection) {
-      const latest = latestVersionByCollection.get(name);
-      if (latest !== undefined && version < latest) {
-        pinnedCollections.set(name, version);
+    for (const [name, pinned] of Object.entries(contract)) {
+      if (!isValidSchemaVersion(pinned)) continue;
+      const resolved = activeVersionByCollection.get(name);
+      if (resolved === pinned) {
+        pinnedCollections.set(name, pinned);
       }
     }
   }
@@ -417,7 +439,7 @@ export function findItems(
       .all() as unknown as DbRow[];
 
     const countRow = ctx
-      .select({ value: sql<number>`COUNT(DISTINCT ${keyCol})` })
+      .select({ value: sql<number>`COUNT(DISTINCT ${keyCol})`.mapWith(Number) })
       .from(itemsTable)
       .where(where)
       .get();

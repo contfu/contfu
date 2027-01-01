@@ -1,20 +1,12 @@
 <script lang="ts">
   import { Button } from "#lib/components/ui/button";
-  import {
-    createSvelteTable,
-    FlexRender,
-    renderSnippet,
-  } from "#lib/components/ui/data-table";
+  import { createSvelteTable, FlexRender, renderSnippet } from "#lib/components/ui/data-table";
   import { Input } from "#lib/components/ui/input";
   import { Label } from "#lib/components/ui/label";
   import { NativeSelect as Select } from "#lib/components/ui/native-select";
   import * as Table from "#lib/components/ui/table";
   import { buildItemQuerySearchParams } from "#lib/query/item-query";
-  import {
-    createColumnHelper,
-    type ColumnDef,
-    type Row,
-  } from "@tanstack/table-core";
+  import { createColumnHelper, type ColumnDef, type Row } from "@tanstack/table-core";
   import type {
     CollectionSummary,
     ItemData,
@@ -36,8 +28,7 @@
     lockedCollection?: string;
   };
 
-  let { query, result, collections, basePath, lockedCollection }: Props =
-    $props();
+  let { query, result, collections, basePath, lockedCollection }: Props = $props();
 
   let propFilters = $derived<EditablePropFilter[]>(
     query.propFilters && query.propFilters.length > 0
@@ -135,7 +126,11 @@
 {/snippet}
 
 {#snippet idCell({ row }: { row: Row<any, ItemData> })}
-  <Button class="h-auto p-0 font-mono text-xs" variant="link" href={`/items/${encodeURIComponent(JSON.stringify([row.original.collection, row.original.id]))}`}>
+  <Button
+    class="h-auto p-0 font-mono text-xs"
+    variant="link"
+    href={`/items/${encodeURIComponent(JSON.stringify([row.original.collection, row.original.id]))}`}
+  >
     {row.original.id}
   </Button>
 {/snippet}
@@ -158,9 +153,7 @@
     <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
       {#if !lockedCollection}
         <div class="text-sm">
-          <Label class="mb-1 block text-muted-foreground" for="collection"
-            >Collection</Label
-          >
+          <Label class="mb-1 block text-muted-foreground" for="collection">Collection</Label>
           <Select
             id="collection"
             name="collection"
@@ -175,9 +168,7 @@
       {/if}
 
       <div class="text-sm">
-        <Label class="mb-1 block text-muted-foreground" for="changedAtFrom"
-          >Changed from</Label
-        >
+        <Label class="mb-1 block text-muted-foreground" for="changedAtFrom">Changed from</Label>
         <Input
           id="changedAtFrom"
           name="changedAtFrom"
@@ -187,21 +178,12 @@
       </div>
 
       <div class="text-sm">
-        <Label class="mb-1 block text-muted-foreground" for="changedAtTo"
-          >Changed to</Label
-        >
-        <Input
-          id="changedAtTo"
-          name="changedAtTo"
-          type="number"
-          value={query.changedAtTo ?? ""}
-        />
+        <Label class="mb-1 block text-muted-foreground" for="changedAtTo">Changed to</Label>
+        <Input id="changedAtTo" name="changedAtTo" type="number" value={query.changedAtTo ?? ""} />
       </div>
 
       <div class="text-sm">
-        <Label class="mb-1 block text-muted-foreground" for="sortField"
-          >Sort field</Label
-        >
+        <Label class="mb-1 block text-muted-foreground" for="sortField">Sort field</Label>
         <Select
           id="sortField"
           name="sortField"
@@ -215,9 +197,7 @@
       </div>
 
       <div class="text-sm">
-        <Label class="mb-1 block text-muted-foreground" for="sortDirection"
-          >Direction</Label
-        >
+        <Label class="mb-1 block text-muted-foreground" for="sortDirection">Direction</Label>
         <Select
           id="sortDirection"
           name="sortDirection"
@@ -231,9 +211,7 @@
       </div>
 
       <div class="text-sm">
-        <Label class="mb-1 block text-muted-foreground" for="pageSize"
-          >Page size</Label
-        >
+        <Label class="mb-1 block text-muted-foreground" for="pageSize">Page size</Label>
         <Select
           id="pageSize"
           name="pageSize"
@@ -253,12 +231,7 @@
       <div class="text-sm font-medium">Property filters</div>
       {#each propFilters as filter, idx}
         <div class="grid gap-2 md:grid-cols-[1fr_auto_1fr_auto]">
-          <Input
-            name="propKey"
-            type="text"
-            bind:value={filter.key}
-            placeholder="key"
-          />
+          <Input name="propKey" type="text" bind:value={filter.key} placeholder="key" />
           <Select
             name="propOp"
             class="w-full"
@@ -268,22 +241,13 @@
               { value: "contains", label: "contains" },
             ]}
           />
-          <Input
-            name="propValue"
-            type="text"
-            bind:value={filter.value}
-            placeholder="value"
-          />
-          <Button
-            type="button"
-            variant="outline"
-            onclick={() => removeFilterRow(idx)}>Remove</Button
-          >
+          <Input name="propValue" type="text" bind:value={filter.value} placeholder="value" />
+          <Button type="button" variant="outline" onclick={() => removeFilterRow(idx)}>
+            Remove
+          </Button>
         </div>
       {/each}
-      <Button type="button" variant="outline" onclick={addFilterRow}
-        >Add filter</Button
-      >
+      <Button type="button" variant="outline" onclick={addFilterRow}>Add filter</Button>
     </div>
 
     <input type="hidden" name="page" value="1" />
@@ -303,7 +267,8 @@
     <div class="mb-3 text-sm text-muted-foreground">
       {result.total} result{result.total === 1 ? "" : "s"} • page {result.page}
       {#if result.totalPages > 0}
-        of {result.totalPages}{/if}
+        of {result.totalPages}
+      {/if}
     </div>
 
     <Table.Root>
@@ -329,35 +294,27 @@
             <Table.Row>
               {#each row.getVisibleCells() as cell}
                 <Table.Cell>
-                  <FlexRender
-                    content={cell.column.columnDef.cell}
-                    context={cell.getContext()}
-                  />
+                  <FlexRender content={cell.column.columnDef.cell} context={cell.getContext()} />
                 </Table.Cell>
               {/each}
             </Table.Row>
           {/each}
         {:else}
           <Table.Row>
-            <Table.Cell class="h-24 text-center" colspan={columns.length}
-              >No items found</Table.Cell
-            >
+            <Table.Cell class="h-24 text-center" colspan={columns.length}>
+              No items found
+            </Table.Cell>
           </Table.Row>
         {/if}
       </Table.Body>
     </Table.Root>
 
     <div class="mt-4 flex flex-wrap gap-2 text-sm">
-      <Button variant="outline" size="sm" href={createPageHref(1)}>First</Button
-      >
-      <Button
-        variant="outline"
-        size="sm"
-        href={createPageHref(Math.max(1, result.page - 1))}>Prev</Button
-      >
-      <Button variant="outline" size="sm" href={createPageHref(result.page + 1)}
-        >Next</Button
-      >
+      <Button variant="outline" size="sm" href={createPageHref(1)}>First</Button>
+      <Button variant="outline" size="sm" href={createPageHref(Math.max(1, result.page - 1))}>
+        Prev
+      </Button>
+      <Button variant="outline" size="sm" href={createPageHref(result.page + 1)}>Next</Button>
       <Button
         variant="outline"
         size="sm"

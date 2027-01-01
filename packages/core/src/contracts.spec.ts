@@ -112,6 +112,21 @@ describe("contracts", () => {
       ).toBe(true);
     });
 
+    test("identical schema containing $content: 0 is not breaking", () => {
+      const schema = {
+        key: PropertyType.STRING | PropertyType.OPTIONAL,
+        de: PropertyType.STRING | PropertyType.OPTIONAL,
+        en: PropertyType.STRING | PropertyType.OPTIONAL,
+        $content: 0,
+        $createdAt: PropertyType.DATE,
+      };
+      expect(isBreakingSchemaChange(schema, schema)).toBe(false);
+    });
+
+    test("transitioning a typed property to empty base type 0 is still breaking", () => {
+      expect(isBreakingSchemaChange({ title: PropertyType.STRING }, { title: 0 })).toBe(true);
+    });
+
     test("multi-schema component prop breaking changes are detected", () => {
       const schema = { title: PropertyType.STRING };
       expect(

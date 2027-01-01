@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.2] - 2027-01-01
+
+### Added
+
+- Add built-in `Bun.Image` and `ffmpeg` media processors, environment auto-detection, strict default capability types, and bootstrap capability validation
+
+### Changed
+
+- Remove `@contfu/media-optimizer*` from `optionalDependencies` and update dependencies to latest compatible versions
+
+### Fixed
+
+- Prevent collection version bumps from stranding items
+
 ## [0.5.0] - 2026-12-30
 
 ### Added

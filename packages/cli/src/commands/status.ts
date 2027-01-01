@@ -66,15 +66,11 @@ function printTable(result: StatusResult) {
 
   console.log(`Integrations (${result.integrations.length})`);
   console.log("─".repeat(60));
-  if (sources.length > 0) {
-    for (const c of sources) {
-      console.log(`  ${c.id}  ${c.name.padEnd(30)} ${c.typeLabel}`);
-    }
+  for (const c of sources) {
+    console.log(`  ${c.id}  ${c.name.padEnd(30)} ${c.typeLabel}`);
   }
-  if (applicationIntegrations.length > 0) {
-    for (const c of applicationIntegrations) {
-      console.log(`  ${c.id}  ${c.name.padEnd(30)} ${c.typeLabel}`);
-    }
+  for (const c of applicationIntegrations) {
+    console.log(`  ${c.id}  ${c.name.padEnd(30)} ${c.typeLabel}`);
   }
   if (result.integrations.length === 0) {
     console.log("  (none)");

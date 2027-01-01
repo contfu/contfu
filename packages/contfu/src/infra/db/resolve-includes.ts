@@ -1,6 +1,7 @@
 import { itemIdentityKey, type ItemIdentity } from "@contfu/core";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { db as defaultDb } from "./db";
+import { getReadableCollectionVersions } from "./collection-version";
 import {
   collectionsTable,
   externalLinkTable,
@@ -103,6 +104,7 @@ function resolveActiveCollectionVersions(
     return { activeVersionByCollection, collectionSchemas };
   }
 
+  const readableVersionByCollection = getReadableCollectionVersions(ctx);
   const schemaRows = ctx
     .select({
       name: collectionsTable.name,
@@ -114,9 +116,23 @@ function resolveActiveCollectionVersions(
     .orderBy(asc(collectionsTable.version))
     .all();
 
+  const availableVersionsByCollection = new Map<string, Set<number>>();
+  for (const row of schemaRows) {
+    let versions = availableVersionsByCollection.get(row.name);
+    if (!versions) {
+      versions = new Set();
+      availableVersionsByCollection.set(row.name, versions);
+    }
+    versions.add(row.version);
+  }
+
   for (const row of schemaRows) {
     const pinned = contract?.[row.name];
-    if (isValidSchemaVersion(pinned) && row.version > pinned) continue;
+    const hasPinned =
+      isValidSchemaVersion(pinned) &&
+      (availableVersionsByCollection.get(row.name)?.has(pinned) ?? false);
+    const targetVersion = hasPinned ? pinned : readableVersionByCollection.get(row.name);
+    if (targetVersion !== undefined && row.version > targetVersion) continue;
     activeVersionByCollection.set(row.name, row.version);
     if (row.schema && typeof row.schema === "object" && !Array.isArray(row.schema)) {
       collectionSchemas.set(row.name, row.schema);

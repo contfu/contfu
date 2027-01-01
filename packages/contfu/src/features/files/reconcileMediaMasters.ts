@@ -57,7 +57,12 @@ export async function reconcileMediaMasters(args: {
       args.onMissingMaster?.({ ...row.file, meta });
       continue;
     }
-    const next = mediaConfigFingerprint(meta, row.file.mediaType, args.mediaMaster);
+    const next = mediaConfigFingerprint(
+      meta,
+      row.file.mediaType,
+      args.mediaMaster,
+      args.mediaOptimizer?.capabilities,
+    );
     if (next === row.master.configFingerprint) continue;
     db.delete(mediaVariantTable).where(eq(mediaVariantTable.fileId, row.file.id)).run();
     await args.rederive({ ...row.file, meta }, row.master);

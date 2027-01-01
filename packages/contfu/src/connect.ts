@@ -259,7 +259,7 @@ function insertLinkRecord(record: LinkRecord, ctx = db, fromVersion = 1): number
   }
 
   const next = ctx
-    .select({ id: sql<number>`coalesce(min(${externalLinkTable.id}), 0) - 1` })
+    .select({ id: sql<number>`coalesce(min(${externalLinkTable.id}), 0) - 1`.mapWith(Number) })
     .from(externalLinkTable)
     .get()!.id;
   return ctx

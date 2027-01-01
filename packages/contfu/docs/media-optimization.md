@@ -4,25 +4,61 @@ The Contfu runtime processes images, video, and audio in two places inside the a
 
 ## Set up
 
-Pass a `fileStore` (where runtime File bytes live) and a `mediaOptimizer` (how Media File conversion runs) to `contfu()`:
+`@contfu/contfu` detects built-in media processing capabilities automatically during bootstrap:
+
+- **Images:** uses `Bun.Image` when running in Bun (`jpeg`, `png`, `webp`, `inside`/`fill` fit, cardinal `0`/`90`/`180`/`270` rotation).
+- **Video & Audio:** uses local `ffmpeg` / `ffprobe` when available on `PATH`.
+
+No extra package is required for these built-in capabilities:
 
 ```ts
 import { contfu } from "@contfu/contfu";
-import { BunFileStore } from "@contfu/bun-file-store";
-import { M4kOptimizer } from "@contfu/media-optimizer";
 
 const app = contfu({
-  fileStore: new BunFileStore("/var/contfu/files"),
-  mediaOptimizer: new M4kOptimizer(),
+  transformMedia: [
+    { mediaType: "image", format: "webp", quality: 80, resize: { width: 1600, fit: "inside" } },
+  ],
 });
 ```
 
-Two optimizers ship with Contfu:
+Install an additional optimizer package only when you need `m4k` / `sharp` capabilities (e.g. Node.js images, `avif`, `crop`, `cover`/`contain`/`outside` fit, arbitrary rotation, or EXIF/ICC/colorspace controls):
 
-- `@contfu/media-optimizer` — runs locally (sharp + ffmpeg).
-- `@contfu/media-optimizer-remote` — calls a remote worker. Used automatically when `M4K_URL` is set.
+- `@contfu/media-optimizer` — runs `m4k` locally (`sharp` + `ffmpeg`).
+- `@contfu/media-optimizer-remote` — calls a remote `m4k` worker. Used automatically by `getMediaOptimizer()` when `M4K_URL` is set.
 
-Without an optimizer, Files are still downloaded and stored by the Contfu runtime but aren't converted — they're served as uploaded.
+```ts
+import { contfu } from "@contfu/contfu";
+import { M4kOptimizer } from "@contfu/media-optimizer";
+
+const app = contfu({
+  mediaOptimizer: new M4kOptimizer(),
+  transformMedia: [
+    {
+      mediaType: "image",
+      format: "avif",
+      quality: 75,
+      resize: { width: 320, height: 320, fit: "cover" },
+    },
+  ],
+});
+```
+
+### Bootstrap capability checks & compile-time strictness
+
+By default, `contfu()` strictly types `transformMedia`, `mediaVariants`, and `mediaMaster` against the portable built-in `Bun.Image` + `ffmpeg` capability set. Passing an explicit `mediaOptimizer` (such as `new M4kOptimizer()`) automatically widens the allowed option types.
+
+At runtime, `contfu()` checks explicitly configured rules against the active optimizer's detected `capabilities` during bootstrap and throws `MediaCapabilityError` immediately if any rule is unsupported. Implicit `mediaMaster` defaults degrade gracefully when a media type is unavailable (and fall back from `avif` to `webp` when `avif` encoding is not supported by the host).
+
+### Server capabilities endpoint & client upfront check
+
+`@contfu/server` exposes `GET /api/capabilities`, returning `{ media: MediaCapabilities }`. Client applications using `@contfu/client` can verify their media config against the server upfront at startup:
+
+```ts
+import { contfuClient } from "@contfu/client";
+
+const client = contfuClient("https://cms.example.com");
+await client.assertMediaCapabilities({ transformMedia, mediaVariants });
+```
 
 ## Canonical Media Masters
 
@@ -30,11 +66,11 @@ The Contfu runtime keeps a **Canonical Media Master** for each image, video, or 
 
 A master is a working, normalized representation — not an archive of the source upload. In particular, its default conversions are lossy. Keep the original file elsewhere when you need original bytes or a preservation-grade asset.
 
-| Media type | Default canonical master                       |
-| ---------- | ---------------------------------------------- |
-| Image      | AVIF, quality `90`                             |
-| Video      | MP4 with H.264 (`libx264`) video and AAC audio |
-| Audio      | Opus (`libopus`), `160k` bitrate               |
+| Media type | Default canonical master                                              |
+| ---------- | --------------------------------------------------------------------- |
+| Image      | AVIF, quality `90` (falls back to WebP `90` when AVIF is unsupported) |
+| Video      | MP4 with H.264 (`libx264`) video and AAC audio                        |
+| Audio      | Opus (`libopus`), `160k` bitrate                                      |
 
 Set `mediaMaster` to override a type. Omitted types keep their defaults; set a type to `false` to opt that type out, or set the complete option to `false` to opt out globally:
 

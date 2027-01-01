@@ -1,4 +1,4 @@
-import { mimeTypes } from "@contfu/core";
+import { mimeTypes, validateMediaRule } from "@contfu/core";
 import { and, eq } from "drizzle-orm";
 import { getFile } from "./getFile";
 import { db } from "../../infra/db/db";
@@ -120,6 +120,14 @@ export async function loadFile<CMap = unknown>(
     throw new FileLoadError("Media optimizer is required", 500);
   }
 
+  if (mediaOptimizer.capabilities) {
+    const targetRule = optsWithTarget(parsed.ext, mediaType, effectiveOpts);
+    const issues = validateMediaRule(targetRule, "request", mediaOptimizer.capabilities);
+    if (issues.length > 0) {
+      throw new FileLoadError(issues[0].reason, 400);
+    }
+  }
+
   const variants = await mediaOptimizer.optimize(
     `${file.id}.${file.ext}`,
     source,
@@ -192,6 +200,7 @@ function toOptimizerOpts(
     return {
       [ext]: [[img.resize?.width, img.resize?.height, img.quality]],
       base: {
+        fit: img.resize?.fit,
         rotate: img.rotate,
         crop: img.crop,
         keepMetadata: img.keepMetadata,

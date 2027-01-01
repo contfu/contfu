@@ -1,6 +1,7 @@
 import { isItemIdentity, itemIdentityKey, type ItemIdentity } from "@contfu/core";
 import { and, eq, gt, gte, like, lt, lte, ne, not, or, sql, type SQL } from "drizzle-orm";
 import { internalLinkTable, itemsTable } from "../db/schema";
+import { readableCollectionVersionSql } from "../db/collection-version";
 import { basenameExpr, depthExpr, parentExpr } from "./path-helpers";
 import type { FilterAST } from "./types";
 
@@ -74,7 +75,7 @@ export function compileFilter(
         const versionCondition =
           pinnedSourceVersion !== undefined
             ? sql`${internalLinkTable.fromVersion} = ${pinnedSourceVersion}`
-            : sql`${internalLinkTable.fromVersion} = (SELECT MAX(c.version) FROM collections c WHERE c.name = ${sourceCollection})`;
+            : sql`${internalLinkTable.fromVersion} = ${readableCollectionVersionSql(sourceCollection)}`;
         return sql`EXISTS (SELECT 1 FROM ${internalLinkTable} WHERE ${internalLinkTable.to} = ${itemsTable.identity} AND ${propCondition} AND ${internalLinkTable.from} = ${sourceId} AND ${versionCondition})`;
       }
       const fn = FUNCTION_MAP[ast.name];

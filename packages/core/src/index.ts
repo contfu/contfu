@@ -23,4 +23,5 @@ export * from "./wire";
 export * from "./wordpress-schema-discovery";
 export * from "./url-policy";
 export * from "./item-identity";
+export * from "./media-capabilities";
 export * from "./scoped-ref";

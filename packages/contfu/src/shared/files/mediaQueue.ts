@@ -3,6 +3,7 @@ import { FileStatus } from "../../domain/file-status";
 import type { FileStore } from "../../domain/files";
 import type {
   ImageConvertOpts,
+  ImageFormat,
   MediaConvertOpts,
   MediaMasterConfig,
   MediaOptimizer,
@@ -23,6 +24,7 @@ import { createOrUpdateMediaMaster } from "../../features/files/createOrUpdateMe
 import { rederiveFileFromMediaMaster } from "../../features/files/rederiveFileFromMediaMaster";
 import { decodeId, encodeId } from "../../infra/ids";
 import { fileStore as defaultFileStore } from "../../infra/media/media-defaults";
+import { defaultImageFormatForCapabilities } from "./mediaMasterConfig";
 import { mimeTypes } from "@contfu/core";
 import { extFromUrl, isExtensionAllowed } from "./processFiles";
 import { downloadFile } from "./managedFileDownload";
@@ -207,8 +209,9 @@ function requestCloudRepair(file: typeof fileTable.$inferSelect): void {
 function buildImageOptimizerOpts(
   constraints?: TransformImageRule,
   variants?: MediaConvertOpts[],
+  defaultFormat: ImageFormat = "avif",
 ): OptimizeImageOpts {
-  const masterFormat = constraints?.format ?? "avif";
+  const masterFormat = constraints?.format ?? defaultFormat;
   const masterEntry: [number?, number?, number?] = [
     constraints?.resize?.width,
     constraints?.resize?.height,
@@ -226,6 +229,7 @@ function buildImageOptimizerOpts(
   }
   const result = Object.fromEntries(variantsByFormat) as OptimizeImageOpts;
   const base: NonNullable<OptimizeImageOpts["base"]> = {};
+  if (constraints?.resize?.fit) base.fit = constraints.resize.fit;
   if (constraints?.rotate != null) base.rotate = constraints.rotate;
   if (constraints?.crop) base.crop = constraints.crop;
   if (constraints?.keepMetadata) base.keepMetadata = constraints.keepMetadata;
@@ -337,23 +341,30 @@ async function optimizeFile(
 
   let variants: VariantResult[] = [];
   if (mediaType === "image") {
+    if (optimizer.capabilities && !optimizer.capabilities.image) {
+      return { data: input, ext: originalExt, variants: [] };
+    }
     const imageRule = rule as TransformImageRule | undefined;
+    const defaultFormat = defaultImageFormatForCapabilities(optimizer.capabilities);
     variants =
       imageRule || pregenerate?.length
         ? await optimizer.optimize(
             storeKey,
             input,
             "image",
-            buildImageOptimizerOpts(imageRule, pregenerate),
+            buildImageOptimizerOpts(imageRule, pregenerate, defaultFormat),
           )
-        : await optimizer.optimize(storeKey, input, "image");
+        : await optimizer.optimize(storeKey, input, "image", { [defaultFormat]: [[]] });
     return {
       data: variants[0]?.data ?? input,
-      ext: imageRule?.format ?? variants[0]?.ext ?? "avif",
+      ext: imageRule?.format ?? variants[0]?.ext ?? defaultFormat,
       variants,
     };
   }
   if (mediaType === "video") {
+    if (optimizer.capabilities && !optimizer.capabilities.video) {
+      return { data: input, ext: originalExt, variants: [] };
+    }
     const videoRule = rule as TransformVideoRule | undefined;
     variants = await optimizer.optimize(
       storeKey,
@@ -368,6 +379,9 @@ async function optimizeFile(
     };
   }
   if (mediaType === "audio") {
+    if (optimizer.capabilities && !optimizer.capabilities.audio) {
+      return { data: input, ext: originalExt, variants: [] };
+    }
     const audioRule = rule as TransformAudioRule | undefined;
     variants = await optimizer.optimize(
       storeKey,
@@ -654,6 +668,7 @@ export async function reconcileConfiguredMediaMasters(): Promise<void> {
         file,
         master,
         mediaMaster: options.mediaMaster,
+        capabilities: options.mediaOptimizer?.capabilities,
         optimize: optimizeFile,
         writeOutputs: writeProcessedOutputs,
       }),

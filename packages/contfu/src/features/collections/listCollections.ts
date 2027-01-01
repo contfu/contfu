@@ -1,5 +1,6 @@
 import { and, asc, count, eq, isNull, sql } from "drizzle-orm";
 import { db } from "../../infra/db/db";
+import { readableCollectionVersionSql } from "../../infra/db/collection-version";
 import { collectionsTable, itemsTable } from "../../infra/db/schema";
 
 import type { EffectiveCollectionI18nConfig } from "@contfu/core";
@@ -32,7 +33,7 @@ export function listCollections(ctx = db): CollectionSummary[] {
       ),
     )
     .where(
-      sql`${collectionsTable.version} = (SELECT MAX(c2.version) FROM collections c2 WHERE c2.name = ${collectionsTable.name})`,
+      sql`${collectionsTable.version} = ${readableCollectionVersionSql(collectionsTable.name)}`,
     )
     .groupBy(collectionsTable.name, collectionsTable.version)
     .orderBy(asc(collectionsTable.name))
